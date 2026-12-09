@@ -182,6 +182,46 @@ export async function getRecentDailyLogs(count: number): Promise<DailyLog[]> {
   return enrichIntensiveDay(logs, settings.intensiveDayCriteria);
 }
 
+function shiftDate(date: string, days: number): string {
+  const d = new Date(date + "T00:00:00");
+  d.setDate(d.getDate() + days);
+  return formatDate(d);
+}
+
+/**
+ * `date` 의 체중이 바뀌면 그 뒤 이틀(3일 평균 창에 들어가는 날)의 3일 평균을 다시 계산한다.
+ * 지난 날을 고칠 때만 의미가 있다 — 오늘은 뒤에 날이 없어 조회도 건너뛴다(저장 경로에 왕복 추가 없음).
+ * 보조 갱신이라 실패해도 저장 결과에는 영향이 없다.
+ */
+export async function refreshFollowingAvg3d(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  date: string
+): Promise<void> {
+  const today = formatDate(new Date());
+  if (date >= today) return;
+  try {
+    const { data } = await supabase
+      .from("daily_logs")
+      .select("date, weight, avg_weight_3d")
+      .eq("user_id", userId)
+      .gte("date", shiftDate(date, -1))
+      .lte("date", shiftDate(date, 2));
+    if (!data || data.length === 0) return;
+    const logs = data.map((r) => ({ date: r.date as string, weight: r.weight as number | null })) as DailyLog[];
+    for (const target of [shiftDate(date, 1), shiftDate(date, 2)]) {
+      const row = data.find((r) => r.date === target);
+      // 체중이 없는 날은 3일 평균을 쓰지 않는다 (저장 때도 체중이 있을 때만 계산)
+      if (!row || row.weight === null) continue;
+      const next = computeAvgWeight3d(target, logs);
+      if (next === (row.avg_weight_3d as number | null)) continue;
+      await supabase.from("daily_logs").update({ avg_weight_3d: next }).eq("user_id", userId).eq("date", target);
+    }
+  } catch {
+    // 무시 — 다음에 그 날을 저장할 때 다시 계산된다
+  }
+}
+
 export async function upsertDailyLog(
   date: string,
   data: DailyLogUpdate
@@ -328,6 +368,11 @@ export async function upsertDailyLog(
 
   if (error || !upserted) throw new Error(error?.message ?? "upsert failed");
 
+  // 지난 날의 체중을 바꿨으면 뒤 이틀의 3일 평균도 맞춘다
+  if (data.weight !== undefined && (existing?.weight ?? null) !== merged.weight) {
+    await refreshFollowingAvg3d(supabase, user.id, date);
+  }
+
   return rowToDailyLog(upserted as Record<string, unknown>);
 }
 
@@ -360,6 +405,7 @@ export async function clearDailyLogField(
     .single();
 
   if (error || !upserted) return null;
+  if (field === "weight") await refreshFollowingAvg3d(supabase, user.id, date);
   return rowToDailyLog(upserted as Record<string, unknown>);
 }
 

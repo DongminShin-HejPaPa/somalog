@@ -178,3 +178,48 @@ describe("getDailyLogsFiltered — 마감안한날", () => {
     expect(queries[0]).toContainEqual({ method: "or", args: ["closed.eq.false,daily_summary.is.null"] });
   });
 });
+
+describe("refreshFollowingAvg3d — 지난 날 체중을 고치면 뒤 이틀의 3일 평균을 다시 계산", () => {
+  const row = (n: number, weight: number | null, avg: number | null) => ({ date: daysAgo(n), weight, avg_weight_3d: avg });
+
+  it("뒤 이틀만 갱신하고 값이 같으면 건드리지 않는다", async () => {
+    const { refreshFollowingAvg3d } = await import("@/lib/services/daily-log-service");
+    // n일 전 = 고친 날(10일 전). 뒤 이틀: 9일 전, 8일 전.
+    const { queries, from } = makeSupabase({
+      select: {
+        data: [row(11, 80, null), row(10, 82, null), row(9, 81, 80.5 /* 이미 맞는 값이 아님 */), row(8, 80, 81)],
+        error: null,
+      },
+      update: { data: null, error: null },
+    });
+    await refreshFollowingAvg3d((await (await import("@/lib/supabase/server")).createClient()) as never, "u1", daysAgo(10));
+    const updates = queries.filter((q) => q[0].method === "update");
+    // 9일 전: (80+82+81)/3 = 81.0 → 기존 80.5 와 달라 갱신
+    // 8일 전: (82+81+80)/3 = 81.0 → 기존 81 과 같아 생략
+    expect(updates).toHaveLength(1);
+    expect(updates[0][0].args[0]).toEqual({ avg_weight_3d: 81 });
+    expect(updates[0]).toContainEqual({ method: "eq", args: ["date", daysAgo(9)] });
+    expect(from).toHaveBeenCalled();
+  });
+
+  it("오늘·미래는 조회도 하지 않는다", async () => {
+    const { refreshFollowingAvg3d } = await import("@/lib/services/daily-log-service");
+    const { from } = makeSupabase({ select: { data: [], error: null } });
+    const client = await (await import("@/lib/supabase/server")).createClient();
+    from.mockClear();
+    await refreshFollowingAvg3d(client as never, "u1", today);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("체중이 없는 날은 건너뛴다", async () => {
+    const { refreshFollowingAvg3d } = await import("@/lib/services/daily-log-service");
+    const { queries } = makeSupabase({
+      select: { data: [row(10, 82, null), row(9, null, 80), row(8, 80, 70)], error: null },
+      update: { data: null, error: null },
+    });
+    await refreshFollowingAvg3d((await (await import("@/lib/supabase/server")).createClient()) as never, "u1", daysAgo(10));
+    const updates = queries.filter((q) => q[0].method === "update");
+    expect(updates).toHaveLength(1); // 8일 전만: (82+80)/2 = 81
+    expect(updates[0][0].args[0]).toEqual({ avg_weight_3d: 81 });
+  });
+});

@@ -35,6 +35,9 @@ debug.md
 # vercel
 .vercel
 
+# 빌드 때 next.config.ts 가 생성 (빌드 ID 정적 노출)
+public/build-id.json
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

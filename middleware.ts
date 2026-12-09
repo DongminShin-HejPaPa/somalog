@@ -66,6 +66,8 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // build-id.json: 빌드 ID 정적 파일(next.config.ts) — 미들웨어(엣지 함수·로그인 리다이렉트)를
+    // 거치지 않고 CDN 에서 바로 나가야 한다. 로그인 전 화면에서도 읽힌다.
+    "/((?!_next/static|_next/image|favicon.ico|build-id\\.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

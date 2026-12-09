@@ -12,8 +12,9 @@
 // (next/dist/client/components/router-reducer/fetch-server-response.js — getAppBuildId() !== response.b).
 // 그래서 배포 후 처음 앱을 켜면, 탭을 누를 때마다 [서버 왕복 → 문서 교체 → 새 빌드 JS 다운로드]
 // 가 끝날 때까지 화면이 멈춘 듯 아무 반응이 없었다. 여기서는
-//   1) 서버에서 받은 HTML 로 최신 빌드를 기록하고(BUILD_KEY),
-//   2) 지난 빌드로 확인된 캐시 HTML 은 더 이상 내주지 않으며,
+//   1) 서버의 최신 빌드를 기록하고(BUILD_KEY) — CDN 정적 파일 /build-id.json(next.config.ts)로
+//      바로 확인하고, 서버에서 받은 HTML 로도 확인한다,
+//   2) 지난 빌드로 확인된 캐시 HTML 은 더 이상 내주지 않으며 (정리 전에 온 요청도 메모리 판정으로),
 //   3) 새 빌드를 처음 본 순간 탭 HTML·청크를 미리 받아 두고 페이지에 알린다
 //      (페이지는 app/layout.tsx 의 build-skew 스크립트가 받아 링크를 바로 문서 이동으로 돌린다).
 const CACHE_NAME = "somalog-shell";
@@ -25,6 +26,8 @@ const HTML_CACHE = "somalog-html";
 const BUILD_KEY = "/__somalog/build";
 // 캐시 HTML 에 저장 시점의 빌드 ID 를 붙여 두는 헤더 (본문을 읽지 않고 빌드 판정).
 const BUILD_HEADER = "x-somalog-build";
+// 서버 빌드 ID 정적 파일 (next.config.ts 가 빌드 때 생성). 함수 없이 CDN 에서 바로 온다.
+const BUILD_FILE = "/build-id.json";
 // 새 빌드를 처음 봤을 때 미리 받아 둘 탭 화면.
 const TAB_PATHS = ["/input", "/home", "/log", "/graph", "/settings"];
 
@@ -82,6 +85,9 @@ self.addEventListener("fetch", (event) => {
   // RSC payload / server actions / next-image / API: 항상 네트워크
   if (event.request.url.includes("/_next/") || event.request.url.includes("/api/")) return;
 
+  // 빌드 ID 정적 파일: 항상 최신이어야 한다 — 캐시에 담지 않고 그대로 보낸다.
+  if (new URL(event.request.url).pathname === BUILD_FILE) return;
+
   // 탭 이동·프리페치의 RSC 요청은 경로가 화면 URL 그대로(/input?_rsc=…)라 위 조건에 안 걸린다.
   // 예전엔 아래 범용 핸들러로 떨어져 매 탭 이동마다 SW 경유 + 응답 복제·저장(쓰이지도 않는
   // 캐시가 _rsc 해시마다 쌓임)이 붙었다. SW 가 손대지 않고 브라우저가 바로 보내게 둔다.
@@ -134,6 +140,71 @@ self.addEventListener("fetch", (event) => {
 
 // ── 빌드 판정 ─────────────────────────────────────────
 
+// CDN 정적 파일로 서버의 현재 빌드를 확인한다. 동적 HTML(콜드 함수 + 인증)보다 훨씬 빨리 온다.
+// 짧은 시간 안의 중복 확인(문서 이동 + 페이지 요청이 겹칠 때)은 한 번의 요청을 공유한다.
+const BUILD_FILE_TTL_MS = 10_000;
+const BUILD_ID_RE = /^[\w-]{1,80}$/;
+let buildFileCheck = null; // { at, promise }
+function fetchServerBuild() {
+  const now = Date.now();
+  if (buildFileCheck && now - buildFileCheck.at < BUILD_FILE_TTL_MS) return buildFileCheck.promise;
+  const promise = fetch(BUILD_FILE, { cache: "no-store", credentials: "omit" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => (j && typeof j.buildId === "string" && BUILD_ID_RE.test(j.buildId) ? j.buildId : null))
+    .catch(() => null);
+  buildFileCheck = { at: now, promise };
+  return promise;
+}
+
+// 문서 이동 때: 캐시로 내준 문서가 지난 빌드인지 정적 파일로 바로 확인.
+// 새 빌드면 페이지에 알리고 탭 화면을 데운다 (HTML 응답을 기다리지 않고 먼저 시작).
+async function checkBuildOnNavigation(servedBuild, path) {
+  const build = await fetchServerBuild();
+  if (!build) return;
+  const changed = await noteBuild(build);
+  const served = await servedBuild;
+  if (changed || (served && served !== build)) await onNewBuild(build, path);
+}
+
+// 페이지 메시지 (app/layout.tsx 의 build-skew). ⚠️ 형식은 app/layout.tsx 와 짝이다.
+//  - somalog:hello — 페이지 스크립트가 처음 돌 때. 위 확인은 정적 파일이라 빨리 끝나서, 캐시로 내준
+//    문서가 아직 client 로 잡히기 전(matchAll 에 안 나옴)에 notifyBuild 가 돌 수 있다. 그 문서가
+//    알림을 놓치지 않도록 여기서 직접 답한다. 네트워크 없음.
+//  - somalog:check-build — 앱이 백그라운드에서 돌아왔는데 지난 빌드인 경우 등 문서 이동 없이
+//    새 배포를 알게 된 페이지가 "확인해 달라" 고 보낸다. SW 가 직접 다시 확인하고 데운다.
+self.addEventListener("message", (event) => {
+  const d = event.data;
+  if (!d) return;
+  if (d.type === "somalog:hello") {
+    event.waitUntil(
+      (async () => {
+        const recent = buildFileCheck && Date.now() - buildFileCheck.at < BUILD_FILE_TTL_MS;
+        const build = (recent && (await buildFileCheck.promise)) || (await readLatestBuild());
+        // 페이지가 알게 되기 전에 SW 도 기록해 둔다 — 그 페이지의 문서 이동에 지난 빌드를 내주지 않도록
+        if (build) await noteBuild(build);
+        if (build && event.source) event.source.postMessage({ type: "somalog:build", buildId: build });
+      })().catch(() => {})
+    );
+    return;
+  }
+  if (d.type !== "somalog:check-build") return;
+  // 페이지가 방금 정적 파일에서 읽은 빌드. 동기로 먼저 기록한다 — 백그라운드에서 오래 있다 돌아오면
+  // SW 는 보통 꺼져 있다가 이 메시지로 깨어나는데, 바로 뒤따르는 문서 이동이 기록보다 먼저
+  // 처리되면 지난 빌드 HTML 이 나간다. 같은 출처 페이지만 보낼 수 있다 (형식만 확인).
+  const sent = typeof d.buildId === "string" && BUILD_ID_RE.test(d.buildId) ? d.buildId : null;
+  if (sent) serverBuild = sent;
+  event.waitUntil(
+    (async () => {
+      const build = sent || (await fetchServerBuild());
+      if (!build) return;
+      const changed = await noteBuild(build);
+      // 이 SW 생애에서 아직 데우지 않은 빌드면 데운다(지난 빌드 페이지가 곧 문서 이동을 보낸다).
+      if (changed || handledBuild !== build) await onNewBuild(build, null);
+      else await notifyBuild(build);
+    })().catch(() => {})
+  );
+});
+
 // HTML 안 초기 RSC 페이로드 루트 행의 빌드 ID — `0:{\"P\":null,\"b\":\"<id>\"`.
 // 루트 행에 고정한다: app/layout.tsx 의 인라인 스크립트 본문에도 "b" 패턴이 들어 있다.
 // 형식을 못 찾으면 null → 빌드 판정 없이 예전 SWR 그대로 동작한다.
@@ -152,6 +223,9 @@ function extractStaticAssets(html) {
 }
 
 let latestBuild; // undefined = 아직 안 읽음
+// 이 SW 생애에서 마지막으로 확인한 서버 빌드. 동기로 갱신해 서빙 판정이 await 없이 읽는다.
+// (latestBuild 는 캐시에 남긴 기록이라 SW 가 깨어날 때마다 비동기로 읽어 와야 한다)
+let serverBuild = null;
 async function readLatestBuild() {
   if (latestBuild !== undefined) return latestBuild;
   try {
@@ -166,6 +240,7 @@ async function readLatestBuild() {
 // 서버에서 받은 빌드를 기록. 바뀌었으면 true.
 async function noteBuild(build) {
   if (!build) return false;
+  serverBuild = build;
   const prev = await readLatestBuild();
   if (prev === build) return false;
   latestBuild = build;
@@ -209,9 +284,10 @@ async function onNewBuild(build, skipPath) {
   handledBuild = build;
   // 데우기 전에 지난 빌드 HTML 부터 지운다 — 그 사이 문서 요청이 와도 지난 빌드를 내주지 않고
   // (진행 중인 데우기나 네트워크를 기다림), 데우기가 넣은 새 항목을 실수로 지우지도 않는다.
-  await purgeStaleHtml(build);
+  const fresh = await purgeStaleHtml(build);
+  // 이미 새 빌드로 담긴 화면은 다시 받지 않는다 (SW 가 재시작돼 같은 빌드를 다시 처리할 때 등)
   await Promise.all(
-    TAB_PATHS.filter((p) => p !== skipPath).map((p) => warmHtmlCache(p))
+    TAB_PATHS.filter((p) => p !== skipPath && !fresh.has(p)).map((p) => warmHtmlCache(p))
   );
   await warmStaticAssets(build);
 }
@@ -219,17 +295,22 @@ async function onNewBuild(build, skipPath) {
 // 새 빌드가 아닌 HTML 캐시 항목 삭제. 서빙 경로에서 빌드를 확인하지 않아도 되도록
 // (콜드 진입마다 판정 비용을 내지 않도록) 판정은 새 빌드를 본 이 시점에 한 번만 한다.
 // 지금 데우는 중인 경로는 곧 새 항목이 들어오므로 건드리지 않는다.
+// 남은(이미 새 빌드인) 경로 목록을 돌려준다.
 async function purgeStaleHtml(build) {
+  const fresh = new Set();
   try {
     const cache = await caches.open(HTML_CACHE);
     for (const req of await cache.keys()) {
-      if (warming.has(new URL(req.url).pathname)) continue;
+      const path = new URL(req.url).pathname;
+      if (warming.has(path)) continue;
       const res = await cache.match(req);
-      if (res && (await buildOfCached(res)) !== build) await cache.delete(req);
+      if (res && (await buildOfCached(res)) === build) fresh.add(path);
+      else await cache.delete(req);
     }
   } catch {
     // 무시 — 다음 진입의 SWR 이 결국 새 빌드로 바꾼다
   }
+  return fresh;
 }
 
 // 새 빌드 탭 화면들이 처음 불러올 청크(JS·CSS)를 브라우저 HTTP 캐시에 미리 받아 둔다.
@@ -346,6 +427,15 @@ async function staleWhileRevalidateHTML(event) {
   const cacheKey = url.origin + url.pathname;
   let cached = await matchHtml(cache, cacheKey, request);
 
+  // SW 가 서버의 새 빌드를 이미 아는데 캐시본이 지난 빌드면 내주지 않는다. 새 빌드 알림을 받은
+  // 페이지가 보낸 문서 이동이 지난 빌드 항목 정리(purgeStaleHtml)보다 먼저 올 수 있다 — 그때
+  // 지난 빌드를 내주면 새 빌드로 넘어가려던 이동이 다시 지난 빌드에 떨어진다.
+  // 메모리 값과 헤더만 본다 (서빙 경로에 I/O 추가 없음. 이번 생애에 확인한 게 없으면 판정 생략).
+  if (cached && serverBuild) {
+    const header = cached.headers.get(BUILD_HEADER);
+    if (header && header !== serverBuild) cached = undefined;
+  }
+
   // 캐시가 없는데(첫 방문, 또는 새 빌드를 봐서 지난 빌드 항목을 지운 직후) 이 경로를 데우는
   // 중이면 그 결과를 쓴다 — 같은 HTML 을 한 번 더 받으며 기다리지 않게.
   if (!cached) {
@@ -363,6 +453,9 @@ async function staleWhileRevalidateHTML(event) {
     : cached
       ? buildOfCached(cached.clone())
       : Promise.resolve(null);
+
+  // 서버 빌드를 정적 파일로 먼저 확인 (아래 HTML 응답보다 훨씬 빨리 온다)
+  event.waitUntil(checkBuildOnNavigation(servedBuild, url.pathname).catch(() => {}));
 
   const networkFetch = fetch(request).catch(() => null);
   // 캐시 저장·빌드 판정은 응답 전달과 분리 — 캐시가 없어 네트워크를 기다리는 경우에도

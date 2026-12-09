@@ -102,23 +102,29 @@ export default function RootLayout({
           빌드가 다른 걸 확인한 **뒤에야** 문서를 통째로 다시 받는다. 그동안 화면은 아무 반응이
           없어 여러 번 누르게 되고, 누를 때마다 이동이 처음부터 다시 시작됐다.
 
-          SW 가 새 빌드를 보면 알려 준다(postMessage {type:'somalog:build'}).
-          그 뒤로는 링크를 누르는 즉시 문서 이동으로 보낸다 — 서버 왕복 없이, SW 가 미리 데워 둔
-          새 빌드 HTML·청크가 캐시에서 바로 나온다. 한 번 넘어가면 새 빌드라 다시 SPA 이동이다.
+          서버의 현재 빌드는 두 곳에서 안다:
+          - CDN 정적 파일 /build-id.json (next.config.ts 가 빌드 때 생성) — 함수 없이 엣지에서 바로 온다.
+            백그라운드에서 돌아올 때(문서 이동이 없어 SW 가 모르는 경우) 페이지가 직접 확인한다.
+          - SW 알림 (postMessage {type:'somalog:build'}) — SW 는 문서 이동 때마다 같은 파일로 확인한다.
+            켤 때는 페이지가 'somalog:hello' 로 그 결과를 받아 온다 (시작 요청 추가 없음).
+          지난 빌드로 확인되면 링크를 누르는 즉시 문서 이동으로 보낸다 — 서버 왕복 없이, SW 가 미리
+          데워 둔 새 빌드 HTML·청크가 캐시에서 바로 나온다. 한 번 넘어가면 새 빌드라 다시 SPA 이동이다.
+          페이지가 먼저 알게 되면 SW 에 확인을 부탁해(somalog:check-build) 데우기를 시작시킨다.
 
           빌드가 같으면(평소) 클릭 핸들러는 첫 줄에서 바로 빠진다 — 평소 탭 이동엔 영향 없음.
           하이드레이션 전에도 동작해야 해서 entry-route 와 같은 raw 인라인 스크립트로 둔다.
-          ⚠️ 메시지 형식 'somalog:build' 는 public/sw.js 의 notifyBuild 와 짝이다.
+          ⚠️ 메시지 형식 'somalog:build' / 'somalog:hello' / 'somalog:check-build' 는 public/sw.js 와 짝이다.
         */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
             (function () {
               try {
-                var sw = navigator.serviceWorker;
-                if (!sw) return;
+                var sw = navigator.serviceWorker || null;
                 var latest = null;
                 var going = null;
+                var lastCheck = 0;
+                var checking = false;
 
                 /* 이 문서의 Next 빌드 ID — 초기 RSC 페이로드 루트 행 0:{"P":…,"b":"<id>"}.
                    루트 행에 고정한다: 이 스크립트 본문도 페이로드에 실려 있어 "b" 만 찾으면 자기 자신이 걸린다. */
@@ -139,12 +145,44 @@ export default function RootLayout({
                   return !!own && own !== latest;
                 }
 
-                sw.addEventListener('message', function (e) {
-                  var d = e.data;
-                  if (d && d.type === 'somalog:build' && d.buildId) latest = d.buildId;
+                /* 서버의 현재 빌드를 CDN 정적 파일로 확인 (백그라운드 복귀 때). 지난 빌드면 SW 에
+                   데우기를 부탁한다. 복귀가 잦아도 30초에 한 번만. (평소엔 빌드가 같아 아무 일도 없다) */
+                function check() {
+                  var now = Date.now();
+                  if (checking || now - lastCheck < 30000) return;
+                  checking = true;
+                  lastCheck = now;
+                  fetch('/build-id.json', { cache: 'no-store', credentials: 'omit' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (j) {
+                      if (!j || typeof j.buildId !== 'string') return;
+                      latest = j.buildId;
+                      if (isStale() && sw && sw.controller) sw.controller.postMessage({ type: 'somalog:check-build', buildId: j.buildId });
+                    })
+                    .catch(function () {})
+                    .then(function () { checking = false; });
+                }
+
+                if (sw) {
+                  sw.addEventListener('message', function (e) {
+                    var d = e.data;
+                    if (d && d.type === 'somalog:build' && d.buildId) latest = d.buildId;
+                  });
+                  /* 리스너를 문서 파싱 중에 붙이고 큐를 바로 연다 — 그 전에 온 메시지도 여기로 전달된다 */
+                  try { sw.startMessages(); } catch (_) {}
+                }
+
+                /* 켤 때는 직접 확인하지 않는다 — 앱 시작 요청을 하나도 늘리지 않으려고.
+                   SW 가 있으면 이 문서를 내주면서 이미 확인했다: 그 결과만 받아 온다(네트워크 없음).
+                   SW 가 없으면 이 문서는 방금 서버에서 온 것이라 최신이다. */
+                if (sw && sw.controller) {
+                  lastCheck = Date.now();
+                  try { sw.controller.postMessage({ type: 'somalog:hello' }); } catch (_) {}
+                }
+                /* PWA 를 앱 전환기로 다시 열면 문서 이동이 없다 — 그 사이 배포됐는지 여기서 확인 */
+                document.addEventListener('visibilitychange', function () {
+                  if (document.visibilityState === 'visible') check();
                 });
-                /* 리스너를 문서 파싱 중에 붙이고 큐를 바로 연다 — 그 전에 온 메시지도 여기로 전달된다 */
-                try { sw.startMessages(); } catch (_) {}
 
                 /* 뒤로 가기로 이 문서가 bfcache 에서 되살아나면 진행 중 표시를 비운다
                    (안 비우면 방금 간 탭을 다시 눌러도 '이미 가는 중'으로 무시된다) */
@@ -153,6 +191,7 @@ export default function RootLayout({
                   going = null;
                   var p = document.querySelector('a[data-nav-pending]');
                   if (p) p.removeAttribute('data-nav-pending');
+                  check();
                 });
 
                 window.addEventListener('click', function (e) {

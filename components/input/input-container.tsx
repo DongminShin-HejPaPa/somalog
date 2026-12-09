@@ -109,7 +109,6 @@ export function InputContainer() {
   const [placeholderDate, setPlaceholderDate] = useState<string | null>(null);
   const [modalField, setModalField] = useState<ItemKey | null>(null);
   const [allLogs, setAllLogs] = useState<DailyLog[]>([]);
-  const [minDate, setMinDate] = useState<string | null>(null);
   const [autoCloseToast, setAutoCloseToast] = useState<string | null>(null);
   const [skipPrompt, setSkipPrompt] = useState<SkipPrompt | null>(null);
   const [goalEvent, setGoalEvent] = useState<GoalEvent | null>(null);
@@ -213,13 +212,9 @@ export function InputContainer() {
 
   useEffect(() => {
     // user transition은 SettingsProvider의 useUserCacheLifecycle에서 중앙 처리
-    const today = formatDate(new Date());
 
     const applyLogs = (logs: DailyLog[]) => {
       setAllLogs(logs);
-      const dietStart = settings.dietStartDate;
-      const dates = logs.map((l) => l.date).sort();
-      setMinDate(dietStart || (dates.length > 0 ? dates[0] : today));
     };
 
     const init = async () => {
@@ -308,6 +303,14 @@ export function InputContainer() {
   }, [loadLog]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const today = formatDate(new Date());
+  // 이동·달력의 가장 이른 날짜 = 다이어트 시작일. 설정이 아직 로드 전(빈 값)이면 가진 로그 중 가장 오래된 날.
+  // 상태로 저장하지 않고 매번 계산한다 — 로그가 설정보다 먼저 도착해도(콜드 스타트) 최근 30일로
+  // 굳어 버리지 않는다. (예전엔 이 때문에 한 달 이전 날짜로 못 갔다)
+  const minDate = useMemo(() => {
+    if (settings.dietStartDate) return settings.dietStartDate;
+    if (allLogs.length === 0) return null;
+    return allLogs.reduce((min, l) => (l.date < min ? l.date : min), allLogs[0].date);
+  }, [settings.dietStartDate, allLogs]);
   const canGoPrev = !!minDate && currentDate > minDate;
   const canGoNext = currentDate < today;
 
@@ -534,11 +537,6 @@ export function InputContainer() {
       // 서버와의 정합은 뒤에서 조용히 맞춘다 (화면의 날짜는 건드리지 않음).
       const applyRecent = (logs: DailyLog[]) => {
         setAllLogs([...logs]); // logStore 내부 배열은 제자리 갱신되므로 복사해 넘긴다
-        // minDate 는 다이어트 시작일 기준이다. 최근 30일 목록의 가장 오래된 날로 좁히면 마감 한 번에
-        // 그 이전 날짜로 못 가게 된다 (이전 날 이동·달력이 모두 minDate 를 따른다).
-        const dates = logs.map((l) => l.date).sort();
-        const start = settingsRef.current.dietStartDate;
-        setMinDate((prev) => start || prev || dates[0] || null);
       };
       let logs = logStore.getRecentLogs();
       if (!logs) {

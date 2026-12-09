@@ -182,6 +182,43 @@ export async function getRecentDailyLogs(count: number): Promise<DailyLog[]> {
   return enrichIntensiveDay(logs, settings.intensiveDayCriteria);
 }
 
+/** "무언가 입력한 날" 판정 칼럼 — 빈 날 채우기로 생긴 빈 행은 제외된다 */
+const INPUT_COLUMNS = [
+  "weight",
+  "water",
+  "exercise",
+  "breakfast",
+  "lunch",
+  "dinner",
+  "late_snack",
+  "note",
+  "custom_field_value",
+] as const;
+
+/**
+ * from ~ 오늘 사이 하나라도 입력한 날짜 목록 (입력 탭 달력 표시용).
+ * 날짜 칼럼 하나만 받으므로 1년치여도 수 KB 다.
+ */
+export async function getInputDates(from: string): Promise<string[]> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from("daily_logs")
+    .select("date")
+    .eq("user_id", user.id)
+    .gte("date", from)
+    .lte("date", formatDate(new Date()))
+    .or(INPUT_COLUMNS.map((c) => `${c}.not.is.null`).join(","))
+    .order("date", { ascending: true })
+    .limit(1000);
+  if (error || !data) return [];
+  return data.map((r) => r.date as string);
+}
+
 function shiftDate(date: string, days: number): string {
   const d = new Date(date + "T00:00:00");
   d.setDate(d.getDate() + days);

@@ -6,6 +6,7 @@ import {
   actionUpsertDailyLog,
   actionGetRecentDailyLogs,
   actionGetFirstUnclosedLog,
+  actionGetInputDates,
 } from "@/app/actions/log-actions";
 import { fetchJson, jsonPost } from "./fetch-json";
 
@@ -21,6 +22,15 @@ export async function fetchDailyLog(date: string, ensure: boolean): Promise<Dail
     jsonPost({ date, ensure })
   );
   return log;
+}
+
+/** 달력 표시용: from ~ 오늘 사이 하나라도 입력한 날짜 목록. */
+export async function fetchInputDates(from: string): Promise<string[]> {
+  const { dates } = await fetchJson<{ dates: string[] }>(
+    `/api/daily-log/input-dates?from=${encodeURIComponent(from)}`,
+    async () => ({ dates: await actionGetInputDates(from) })
+  );
+  return dates;
 }
 
 /** 최근 로그 N건 (+선택: 가장 오래된 미마감 로그). */

@@ -14,6 +14,7 @@ import {
   getWeightSeries,
   regenerateDailySummary,
   fillMissingAndAutoClose,
+  getInputDates,
   type PendingRange,
   skipPendingBeforeToday,
   skipDailyLog,
@@ -123,6 +124,15 @@ export async function actionReopenDailyLog(
   revalidatePath("/log");
   revalidatePath("/graph");
   return result;
+}
+
+/** 입력 탭 달력용: from ~ 오늘 사이 하나라도 입력한 날짜. 실패 시 빈 목록. */
+export async function actionGetInputDates(from: string): Promise<string[]> {
+  try {
+    return await getInputDates(from);
+  } catch {
+    return [];
+  }
 }
 
 export async function actionGetRecentDailyLogs(

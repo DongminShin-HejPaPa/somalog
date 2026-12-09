@@ -223,3 +223,23 @@ describe("refreshFollowingAvg3d — 지난 날 체중을 고치면 뒤 이틀의
     expect(updates[0][0].args[0]).toEqual({ avg_weight_3d: 81 });
   });
 });
+
+describe("getInputDates — 달력의 '입력한 날'", () => {
+  it("입력 칼럼 중 하나라도 있는 날짜만, 날짜 칼럼 하나로 조회", async () => {
+    const { getInputDates } = await import("@/lib/services/daily-log-service");
+    const { queries } = makeSupabase({ select: { data: [{ date: "2026-11-02" }, { date: "2026-11-03" }], error: null } });
+    expect(await getInputDates("2026-10-01")).toEqual(["2026-11-02", "2026-11-03"]);
+    const q = queries[0];
+    expect(q[0]).toEqual({ method: "select", args: ["date"] });
+    expect(q).toContainEqual({ method: "gte", args: ["date", "2026-10-01"] });
+    const or = q.find((c) => c.method === "or")!.args[0] as string;
+    for (const col of ["weight", "water", "exercise", "breakfast", "lunch", "dinner", "late_snack", "note"]) {
+      expect(or).toContain(`${col}.not.is.null`);
+    }
+  });
+  it("오류면 빈 목록", async () => {
+    const { getInputDates } = await import("@/lib/services/daily-log-service");
+    makeSupabase({ select: { data: null, error: { message: "x" } } });
+    expect(await getInputDates("2026-10-01")).toEqual([]);
+  });
+});

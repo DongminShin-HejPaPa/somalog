@@ -6,6 +6,8 @@ export interface SkipPrompt {
   from: string;
   to: string;
   count: number;
+  /** 바로 앞에 이어진, 이미 건너뜀으로 정리된 날 (30일 지난 미마감 자동 정리 등) */
+  earlier?: { from: string; to: string; count: number } | null;
   /** welcome: 밀린 날이 쌓여 앱 진입 때 자동으로 띄운 경우 / manual: 배너에서 직접 연 경우 */
   reason: "welcome" | "manual";
 }
@@ -22,7 +24,7 @@ function fmtKoreanDate(dateStr: string): string {
 }
 
 export function SkipPendingSheet({ prompt, onConfirm, onCancel }: SkipPendingSheetProps) {
-  const { from, to, count, reason } = prompt;
+  const { from, to, count, reason, earlier } = prompt;
   const range = from === to ? fmtKoreanDate(from) : `${fmtKoreanDate(from)} – ${fmtKoreanDate(to)}`;
 
   useEffect(() => {
@@ -47,6 +49,12 @@ export function SkipPendingSheet({ prompt, onConfirm, onCancel }: SkipPendingShe
           {count === 1 ? "밀린 하루" : `밀린 ${count}일`}, 건너뛸까요?
         </h2>
         <p className="mt-1 text-sm text-muted-foreground tabular-nums">{range}</p>
+        {earlier && (
+          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground break-keep" data-testid="skip-pending-earlier">
+            그 전 <span className="tabular-nums">{fmtKoreanDate(earlier.from)} – {fmtKoreanDate(earlier.to)}</span>
+            ({earlier.count}일)은 이미 건너뛴 날로 정리돼 있어요.
+          </p>
+        )}
 
         <ul className="mt-4 space-y-2 rounded-xl bg-secondary/60 px-4 py-3 text-[13px] leading-relaxed text-foreground/80 break-keep">
           <li className="flex gap-2">

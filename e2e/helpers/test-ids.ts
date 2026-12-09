@@ -59,6 +59,7 @@ export const TEST_IDS = {
   SKIP_PENDING_SHEET: "skip-pending-sheet",
   SKIP_PENDING_CONFIRM: "skip-pending-confirm",
   SKIP_PENDING_CANCEL: "skip-pending-cancel",
+  SKIP_PENDING_EARLIER: "skip-pending-earlier",
   FREE_TEXT_INPUT: "free-text-input",
   FREE_TEXT_SUBMIT: "free-text-submit",
 

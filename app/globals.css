@@ -55,3 +55,22 @@ body {
 .animate-goal-pop {
   animation: goal-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
+
+/* ─── 바텀 탭: 문서 이동으로 넘어가는 순간의 활성 표시 ───
+   배포 직후(빌드 불일치)엔 app/layout.tsx 의 build-skew 스크립트가 React 를 거치지 않고
+   문서 이동을 시작하므로, 누른 탭에 data-nav-pending 을 달아 활성 모양을 즉시 보여 준다.
+   (평소엔 BottomNav 가 상태로 같은 모양을 그린다. 색은 text-navy / text-muted-foreground 와 동일) */
+nav:has(a[data-nav-pending]) a:not([data-nav-pending]) {
+  color: #64748b;
+  font-weight: 400;
+}
+nav:has(a[data-nav-pending]) a:not([data-nav-pending]) svg {
+  stroke-width: 2;
+}
+nav a[data-nav-pending] {
+  color: #1e3a5f;
+  font-weight: 600;
+}
+nav a[data-nav-pending] svg {
+  stroke-width: 2.5;
+}

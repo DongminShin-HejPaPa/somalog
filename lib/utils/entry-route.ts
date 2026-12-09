@@ -47,19 +47,28 @@ export interface EntryRouteInput {
   inputDoneDate: string | null;
   /** 새로고침(reload) 여부 — 새로고침은 '접속'으로 보지 않는다 */
   isReload?: boolean;
+  /**
+   * 앱 안에서 일어난 문서 이동 여부 (같은 출처에서 온 문서 요청 — {@link isInAppReferrer}).
+   * 배포 직후처럼 Next 가 SPA 이동을 포기하고 문서를 새로 받을 때 홈 탭을 누르면
+   * 이 경로로 /home 문서가 열린다. 그건 '접속'이 아니라 탭 이동이다.
+   */
+  isInAppNavigation?: boolean;
 }
 
 /**
  * 진입 시 이동할 경로. `null` 이면 이동하지 않는다(= 현재 문서 그대로 홈).
  */
 export function decideEntryRoute(input: EntryRouteInput): "/input" | null {
-  const { pathname, today, entryDate, inputDoneDate, isReload } = input;
+  const { pathname, today, entryDate, inputDoneDate, isReload, isInAppNavigation } = input;
 
   // 홈 진입점이 아니면 개입하지 않는다.
   if (!(ENTRY_PATHS as readonly string[]).includes(pathname)) return null;
 
   // 홈에서 당겨서 새로고침했는데 입력 탭으로 튕기면 고장으로 느껴진다.
   if (isReload) return null;
+
+  // 앱 안에서 홈 탭을 눌러 문서가 바뀐 경우 — 홈을 원한 것이므로 입력 탭으로 튕기지 않는다.
+  if (isInAppNavigation) return null;
 
   // 당일 첫 접속 → 홈.
   // entryDate 는 "인증된 홈 마운트"에서만 기록되므로, 비로그인/최초 설치 상태에서는
@@ -70,6 +79,19 @@ export function decideEntryRoute(input: EntryRouteInput): "/input" | null {
   if (inputDoneDate === today) return null;
 
   return "/input";
+}
+
+/**
+ * document.referrer 가 같은 출처면 앱 안에서 일어난 문서 이동이다.
+ * 홈 화면 아이콘으로 여는 콜드 진입은 referrer 가 비어 있다.
+ */
+export function isInAppReferrer(referrer: string | null | undefined, origin: string): boolean {
+  if (!referrer) return false;
+  try {
+    return new URL(referrer).origin === origin;
+  } catch {
+    return false;
+  }
 }
 
 /** KST(UTC+9) 기준 오늘 날짜. Intl 초기화 비용 없이 산술로 계산 — 인라인 스크립트와 동일 방식. */

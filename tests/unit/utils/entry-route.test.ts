@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   decideEntryRoute,
+  isInAppReferrer,
   kstToday,
   markHomeEntry,
   syncInputDone,
@@ -51,6 +52,29 @@ describe("decideEntryRoute", () => {
 
   it("새로고침은 접속으로 보지 않는다", () => {
     expect(decideEntryRoute({ ...base, isReload: true })).toBeNull();
+  });
+
+  it("앱 안에서 홈 탭으로 문서가 바뀐 경우는 접속으로 보지 않는다", () => {
+    // 배포 직후 탭 이동이 문서 교체로 바뀌었을 때 홈 탭을 눌러도 입력 탭으로 튕기면 안 된다
+    expect(decideEntryRoute({ ...base, isInAppNavigation: true })).toBeNull();
+  });
+});
+
+describe("isInAppReferrer", () => {
+  const origin = "https://somalog.app";
+  it("referrer 가 없으면(아이콘 콜드 진입) 앱 안 이동이 아니다", () => {
+    expect(isInAppReferrer("", origin)).toBe(false);
+    expect(isInAppReferrer(null, origin)).toBe(false);
+  });
+  it("같은 출처에서 온 문서 이동은 앱 안 이동이다", () => {
+    expect(isInAppReferrer("https://somalog.app/log", origin)).toBe(true);
+  });
+  it("다른 출처(외부 링크·OAuth 등)에서 온 이동은 앱 안 이동이 아니다", () => {
+    expect(isInAppReferrer("https://accounts.google.com/", origin)).toBe(false);
+    expect(isInAppReferrer("android-app://com.example/", origin)).toBe(false);
+  });
+  it("잘못된 referrer 는 앱 안 이동이 아니다", () => {
+    expect(isInAppReferrer("not a url", origin)).toBe(false);
   });
 });
 

@@ -74,6 +74,12 @@ export default function RootLayout({
                 } catch (_) {}
                 if (isReload) return;
 
+                /* 앱 안에서 일어난 문서 이동(같은 출처 referrer)도 '접속'이 아니다 —
+                   배포 직후 탭 이동이 문서 교체로 바뀐 상태에서 홈 탭을 누르면 여기로 온다. */
+                try {
+                  if (document.referrer && new URL(document.referrer).origin === location.origin) return;
+                } catch (_) {}
+
                 /* KST(UTC+9) 오늘 — Intl 초기화 비용을 피하려고 산술로 계산 */
                 var k = new Date(Date.now() + 32400000);
                 var mo = k.getUTCMonth() + 1, dy = k.getUTCDate();
@@ -84,6 +90,91 @@ export default function RootLayout({
                 if (localStorage.getItem('somalog_input_done_date') === today) return;
 
                 location.replace('/input');
+              } catch (_) {}
+            })();
+          `,
+          }}
+        />
+        {/*
+          빌드 불일치 가드 (배포 직후 첫 실행). 근거는 public/sw.js 상단 "빌드 불일치" 참고.
+
+          SW 가 캐시로 내준 문서는 지난 배포의 빌드라, 탭을 누르면 Next 가 서버 왕복으로
+          빌드가 다른 걸 확인한 **뒤에야** 문서를 통째로 다시 받는다. 그동안 화면은 아무 반응이
+          없어 여러 번 누르게 되고, 누를 때마다 이동이 처음부터 다시 시작됐다.
+
+          SW 가 새 빌드를 보면 알려 준다(postMessage {type:'somalog:build'}).
+          그 뒤로는 링크를 누르는 즉시 문서 이동으로 보낸다 — 서버 왕복 없이, SW 가 미리 데워 둔
+          새 빌드 HTML·청크가 캐시에서 바로 나온다. 한 번 넘어가면 새 빌드라 다시 SPA 이동이다.
+
+          빌드가 같으면(평소) 클릭 핸들러는 첫 줄에서 바로 빠진다 — 평소 탭 이동엔 영향 없음.
+          하이드레이션 전에도 동작해야 해서 entry-route 와 같은 raw 인라인 스크립트로 둔다.
+          ⚠️ 메시지 형식 'somalog:build' 는 public/sw.js 의 notifyBuild 와 짝이다.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+            (function () {
+              try {
+                var sw = navigator.serviceWorker;
+                if (!sw) return;
+                var latest = null;
+                var going = null;
+
+                /* 이 문서의 Next 빌드 ID — 초기 RSC 페이로드 루트 행 0:{"P":…,"b":"<id>"}.
+                   루트 행에 고정한다: 이 스크립트 본문도 페이로드에 실려 있어 "b" 만 찾으면 자기 자신이 걸린다. */
+                function ownBuild() {
+                  var q = self.__next_f;
+                  if (!q) return null;
+                  for (var i = 0; i < q.length; i++) {
+                    var s = q[i] && q[i][1];
+                    if (typeof s !== 'string') continue;
+                    var m = s.match(/0:[{][^{}]{0,80}?"b":"([A-Za-z0-9_-]+)"/);
+                    if (m) return m[1];
+                  }
+                  return null;
+                }
+                function isStale() {
+                  if (!latest) return false;
+                  var own = ownBuild();
+                  return !!own && own !== latest;
+                }
+
+                sw.addEventListener('message', function (e) {
+                  var d = e.data;
+                  if (d && d.type === 'somalog:build' && d.buildId) latest = d.buildId;
+                });
+                /* 리스너를 문서 파싱 중에 붙이고 큐를 바로 연다 — 그 전에 온 메시지도 여기로 전달된다 */
+                try { sw.startMessages(); } catch (_) {}
+
+                /* 뒤로 가기로 이 문서가 bfcache 에서 되살아나면 진행 중 표시를 비운다
+                   (안 비우면 방금 간 탭을 다시 눌러도 '이미 가는 중'으로 무시된다) */
+                window.addEventListener('pageshow', function (e) {
+                  if (!e.persisted) return;
+                  going = null;
+                  var p = document.querySelector('a[data-nav-pending]');
+                  if (p) p.removeAttribute('data-nav-pending');
+                });
+
+                window.addEventListener('click', function (e) {
+                  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  if (!isStale()) return;
+                  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                  if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+                  var u = new URL(a.href, location.href);
+                  if (u.origin !== location.origin) return;
+                  var samePage = u.pathname === location.pathname && u.search === location.search;
+                  if (samePage && u.hash) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  /* 같은 화면이거나 이미 그리로 가는 중이면 다시 시작하지 않는다 (연타로 이동이 리셋되던 문제) */
+                  if (samePage || u.href === going) return;
+                  going = u.href;
+                  /* 누른 탭을 즉시 활성으로 보여 준다 (globals.css 의 data-nav-pending) */
+                  var prev = document.querySelector('a[data-nav-pending]');
+                  if (prev) prev.removeAttribute('data-nav-pending');
+                  a.setAttribute('data-nav-pending', '');
+                  location.assign(u.href);
+                }, true);
               } catch (_) {}
             })();
           `,

@@ -640,18 +640,13 @@ export function WeightChart({
 
   const hasData = logs.some((log) => log.weight !== null);
 
-  if (!hasData) {
-    return (
-      <div className="px-4 py-16 text-center text-sm text-muted-foreground">
-        아직 체중 데이터가 없어요
-      </div>
-    );
-  }
-
   // ── 차트 파생 데이터 (메모이즈) ──────────────────────────────────────────────
   // 전체화면·공유·정보시트 토글 등 무관한 상태 변경마다 LOESS(O(n²))를 다시 돌지
   // 않도록, 비싼 계산은 [logs, period, 목표 관련 props] 가 바뀔 때만 재계산한다.
+  // ⚠️ 훅이라 "데이터 없음" 조기 반환보다 위에 둔다 — 아래에 있으면 데이터가 나중에 들어올 때
+  // 훅 개수가 바뀌어 그래프 탭 전체가 죽는다 (React #310).
   const chart = useMemo(() => {
+    if (!hasData) return null;
     const sortedLogs = [...logs].reverse();
 
     // 다이어트 시작일부터 현재까지의 총 기간으로 구간 폭을 결정한다.
@@ -780,7 +775,15 @@ export function WeightChart({
       finalChartData,
       denseDots,
     };
-  }, [logs, period, lowestWeight, startWeight, targetWeight, startDate, targetEndDateStr]);
+  }, [hasData, logs, period, lowestWeight, startWeight, targetWeight, startDate, targetEndDateStr]);
+
+  if (!chart) {
+    return (
+      <div className="px-4 py-16 text-center text-sm text-muted-foreground">
+        아직 체중 데이터가 없어요
+      </div>
+    );
+  }
 
   const {
     periodLabels,
@@ -1023,20 +1026,22 @@ export function WeightChart({
               <p className="text-xs text-muted-foreground">{fmtCardDate(targetEndDate)}</p>
             </div>
             <div className="p-3 bg-secondary rounded-xl">
-              <p className="text-xs text-muted-foreground">역대 최저 (현재)</p>
-              <p className="text-lg font-bold">
-                {lowestWeight} kg
-                {currentWeight > lowestWeight ? (
-                  <span className="text-xs font-normal text-muted-foreground ml-1">
-                    ({currentWeight} kg,{" "}
-                    <span className="text-amber-500 font-medium">+{(currentWeight - lowestWeight).toFixed(1)} kg</span>
-                    )
-                  </span>
-                ) : (
-                  <span className="text-xs font-normal text-emerald-500 ml-1">현재 최저점!</span>
-                )}
-              </p>
+              <p className="text-xs text-muted-foreground">역대 최저</p>
+              <p className="text-lg font-bold">{lowestWeight} kg</p>
               <p className="text-xs text-muted-foreground">{fmtCardDate(new Date(lowestWeightDate + "T00:00:00"))}</p>
+              {/* 지금과의 차이는 따로 한 줄 — 큰 숫자 옆에 붙이면 좁은 카드에서 "+2.6 / kg" 처럼 끊긴다 */}
+              {currentWeight > lowestWeight ? (
+                <p className="mt-1.5 pt-1.5 border-t border-foreground/[0.06] text-xs text-muted-foreground tabular-nums">
+                  <span className="whitespace-nowrap">지금 {currentWeight} kg</span>{" "}
+                  <span className="whitespace-nowrap font-medium text-amber-500">
+                    +{(currentWeight - lowestWeight).toFixed(1)}
+                  </span>
+                </p>
+              ) : (
+                <p className="mt-1.5 pt-1.5 border-t border-foreground/[0.06] text-xs font-medium text-emerald-500">
+                  지금이 최저점이에요
+                </p>
+              )}
             </div>
             <div className="p-3 bg-secondary rounded-xl">
               {remaining > 0 ? (

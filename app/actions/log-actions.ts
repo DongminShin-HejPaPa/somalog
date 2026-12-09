@@ -14,6 +14,7 @@ import {
   getWeightSeries,
   regenerateDailySummary,
   fillMissingAndAutoClose,
+  type PendingRange,
   skipPendingBeforeToday,
   skipDailyLog,
   getFirstUnclosedLog,
@@ -176,7 +177,7 @@ export async function actionAutoCloseOldLogs(): Promise<{
   filledCount: number;
   closedCount: number;
   hadOldUnclosed: boolean;
-  oldUnclosedRange: { from: string; to: string; count: number } | null;
+  oldUnclosedRange: PendingRange | null;
 }> {
   return fillMissingAndAutoClose();
 }

@@ -35,7 +35,7 @@ function makeSupabase(results: { select?: Result; update?: Result; upsert?: Resu
     let kind: "select" | "update" | "upsert" | null = null;
     const result = () => (kind && results[kind]) || { data: null, error: null };
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "update", "upsert", "eq", "neq", "lt", "lte", "gte", "not", "order", "limit"]) {
+    for (const m of ["select", "update", "upsert", "eq", "neq", "is", "lt", "lte", "gte", "not", "order", "limit"]) {
       q[m] = (...args: unknown[]) => {
         calls.push({ method: m, args });
         if (!kind && (m === "select" || m === "update" || m === "upsert")) kind = m;
@@ -125,7 +125,13 @@ describe("fillMissingAndAutoClose — 건너뛰기 제안 트리거", () => {
     makeSupabase({ select: { data: rows(8), error: null }, update: { data: [], error: null } });
     const r = await fillMissingAndAutoClose();
     expect(r.hadOldUnclosed).toBe(true);
-    expect(r.oldUnclosedRange).toEqual({ from: daysAgo(8), to: daysAgo(1), count: 8 });
+    // (가짜 DB 는 필터를 무시하고 같은 행을 돌려준다 → 앞의 3일이 이어진 건너뜀으로 잡힌다)
+    expect(r.oldUnclosedRange).toEqual({
+      from: daysAgo(8),
+      to: daysAgo(1),
+      count: 8,
+      earlier: { from: daysAgo(11), to: daysAgo(9), count: 3 },
+    });
   });
 
   it("6일 이하면 묻지 않는다", async () => {
@@ -144,5 +150,22 @@ describe("fillMissingAndAutoClose — 건너뛰기 제안 트리거", () => {
     expect(r.closedCount).toBe(1);
     const update = queries.find((q) => q[0]?.method === "update")!;
     expect(update[0].args[0]).toEqual({ closed: true, daily_summary: null, one_liner: null });
+  });
+});
+
+describe("contiguousSpanBefore", () => {
+  it("바로 전날부터 이어진 날짜만", async () => {
+    const { contiguousSpanBefore } = await import("@/lib/services/daily-log-service");
+    const dates = new Set(["2026-10-16", "2026-10-17", "2026-11-07", "2026-11-08"]);
+    expect(contiguousSpanBefore("2026-11-09", dates)).toEqual({ from: "2026-11-07", to: "2026-11-08", count: 2 });
+  });
+  it("전날이 없으면 null", async () => {
+    const { contiguousSpanBefore } = await import("@/lib/services/daily-log-service");
+    expect(contiguousSpanBefore("2026-11-09", new Set(["2026-11-07"]))).toBeNull();
+  });
+  it("월 경계를 넘는다", async () => {
+    const { contiguousSpanBefore } = await import("@/lib/services/daily-log-service");
+    const dates = new Set(["2026-10-30", "2026-10-31", "2026-11-01"]);
+    expect(contiguousSpanBefore("2026-11-02", dates)).toEqual({ from: "2026-10-30", to: "2026-11-01", count: 3 });
   });
 });

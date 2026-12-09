@@ -608,6 +608,21 @@ export async function loadMockDailyLogs(): Promise<void> {
     .upsert(rows, { onConflict: "user_id,date" });
 }
 
+/** 날짜 범위 (YYYY-MM-DD, 양 끝 포함) */
+export interface DateSpan {
+  from: string;
+  to: string;
+  count: number;
+}
+/**
+ * 건너뛸지 물을 밀린 날 범위. earlier: 그 바로 앞에 이어진, 이미 건너뜀으로 정리된 날
+ * (30일 지난 미마감 자동 정리 등). "마지막 기록 이후 며칠" 이라는 사용자 기억과 화면 숫자가
+ * 어긋나지 않도록 함께 보여 준다.
+ */
+export interface PendingRange extends DateSpan {
+  earlier: DateSpan | null;
+}
+
 /** 밀린 날이 이만큼 쌓이면 앱 진입 시 "건너뛸까요?" 를 먼저 묻는다 */
 const WELCOME_SKIP_MIN_PENDING = 7;
 
@@ -620,6 +635,7 @@ const WELCOME_SKIP_MIN_PENDING = 7;
  * 3. 30일 넘게 지난 미마감일은 조용히 건너뜀 처리 (closed=true, 하루평가 없음 —
  *    마감 집계에는 들어가지 않는다. lib/utils/log-status.ts 참고)
  * 4. 남은 미마감일이 WELCOME_SKIP_MIN_PENDING 일 이상이면 범위·일수를 반환
+ *    (바로 앞에 이어진 이미 건너뛴 날도 earlier 로 함께)
  *    → 클라이언트가 건너뛸지 묻는다 (여기선 건너뛰지 않음)
  *
  * 예전엔 "마지막 로그 행으로부터 7일 경과"로 판단했는데, 첫 접속에서 빈 날을 채우고 나면
@@ -629,7 +645,7 @@ export async function fillMissingAndAutoClose(): Promise<{
   filledCount: number;
   closedCount: number;
   hadOldUnclosed: boolean;
-  oldUnclosedRange: { from: string; to: string; count: number } | null;
+  oldUnclosedRange: PendingRange | null;
 }> {
   const supabase = await createClient();
   const {
@@ -707,11 +723,12 @@ export async function fillMissingAndAutoClose(): Promise<{
     .sort();
 
   const hadOldUnclosed = unclosedDates.length >= WELCOME_SKIP_MIN_PENDING;
-  const oldUnclosedRange = hadOldUnclosed
+  const oldUnclosedRange: PendingRange | null = hadOldUnclosed
     ? {
         from: unclosedDates[0],
         to: unclosedDates[unclosedDates.length - 1],
         count: unclosedDates.length,
+        earlier: null,
       }
     : null;
 
@@ -726,7 +743,40 @@ export async function fillMissingAndAutoClose(): Promise<{
     .select("date");
   if (!closeErr && closedData) closedCount = closedData.length;
 
+  // 물을 때만: 밀린 범위 바로 앞에 이어진 건너뛴 날 (방금 정리한 날 포함)
+  if (oldUnclosedRange) {
+    const { data: skippedRows } = await supabase
+      .from("daily_logs")
+      .select("date")
+      .eq("user_id", user.id)
+      .eq("closed", true)
+      .is("daily_summary", null)
+      .gte("date", oneYearAgoStr)
+      .lt("date", oldUnclosedRange.from)
+      .order("date", { ascending: false })
+      .limit(366);
+    oldUnclosedRange.earlier = contiguousSpanBefore(
+      oldUnclosedRange.from,
+      new Set((skippedRows ?? []).map((r) => r.date as string))
+    );
+  }
+
   return { filledCount, closedCount, hadOldUnclosed, oldUnclosedRange };
+}
+
+/** `before` 전날부터 거꾸로, dates 에 연속으로 있는 날짜 범위. 없으면 null. */
+export function contiguousSpanBefore(before: string, dates: Set<string>): DateSpan | null {
+  const cur = new Date(before + "T00:00:00");
+  cur.setDate(cur.getDate() - 1);
+  const to = formatDate(cur);
+  let from: string | null = null;
+  let count = 0;
+  while (dates.has(formatDate(cur))) {
+    from = formatDate(cur);
+    count++;
+    cur.setDate(cur.getDate() - 1);
+  }
+  return from ? { from, to, count } : null;
 }
 
 /** 건너뛰기 = 하루평가 없이 닫기. 마감 집계에서 빠진다 (lib/utils/log-status.ts). */

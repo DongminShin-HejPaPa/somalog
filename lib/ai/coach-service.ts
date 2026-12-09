@@ -15,6 +15,14 @@ import {
   fillPrompt,
 } from "./prompts";
 
+/**
+ * 사용량 기록의 주인. 앱(쿠키 세션)에선 비워 두면 로그인 사용자로,
+ * 쿠키가 없는 경로(에이전트 API)는 이미 확인한 userId 를 넘긴다.
+ */
+function usageUser(userId?: string): Promise<{ id: string } | null> {
+  return userId ? Promise.resolve({ id: userId }) : getAuthUser();
+}
+
 // ──────────────────────────────────────────────
 // Public API
 // ──────────────────────────────────────────────
@@ -28,7 +36,8 @@ export async function generateAiFeedback(
   prevWeight: number | null,
   settings: Settings,
   changedField: string | null,
-  recentLogs: DailyLog[] = []
+  recentLogs: DailyLog[] = [],
+  usageUserId?: string
 ): Promise<string> {
   if (!process.env.OPENROUTER_API_KEY) {
     return fallbackFeedback(log, prevWeight, settings.waterGoal);
@@ -58,7 +67,7 @@ export async function generateAiFeedback(
     });
     clearTimeout(timeoutId);
 
-    getAuthUser().then(user => {
+    usageUser(usageUserId).then(user => {
       if (user) {
         logAiUsage({
           userId: user.id,
@@ -75,7 +84,7 @@ export async function generateAiFeedback(
     return text.trim();
   } catch (err) {
     console.error("[coach-service] generateAiFeedback 실패:", err);
-    getAuthUser().then(user => {
+    usageUser(usageUserId).then(user => {
       if (user) {
         logAiUsage({
           userId: user.id,
@@ -98,7 +107,8 @@ export async function generateAiFeedback(
 export async function generateAiDailySummary(
   log: DailyLog,
   settings: Settings,
-  prevWeight: number | null
+  prevWeight: number | null,
+  usageUserId?: string
 ): Promise<string> {
   if (!process.env.OPENROUTER_API_KEY) {
     return generateDailySummary(log, settings.waterGoal);
@@ -120,7 +130,7 @@ export async function generateAiDailySummary(
     });
     clearTimeout(timeoutId);
 
-    getAuthUser().then(user => {
+    usageUser(usageUserId).then(user => {
       if (user) {
         logAiUsage({
           userId: user.id,
@@ -137,7 +147,7 @@ export async function generateAiDailySummary(
     return text.trim();
   } catch (err) {
     console.error("[coach-service] generateAiDailySummary 실패:", err);
-    getAuthUser().then(user => {
+    usageUser(usageUserId).then(user => {
       if (user) {
         logAiUsage({
           userId: user.id,
@@ -159,7 +169,8 @@ export async function generateAiDailySummary(
  */
 export async function generateAiOneLiner(
   log: DailyLog,
-  settings: Settings
+  settings: Settings,
+  usageUserId?: string
 ): Promise<string> {
   if (!process.env.OPENROUTER_API_KEY) {
     return fallbackOneLiner(log);
@@ -181,7 +192,7 @@ export async function generateAiOneLiner(
     });
     clearTimeout(timeoutId);
 
-    getAuthUser().then(user => {
+    usageUser(usageUserId).then(user => {
       if (user) {
         logAiUsage({
           userId: user.id,
@@ -198,7 +209,7 @@ export async function generateAiOneLiner(
     return text.trim();
   } catch (err) {
     console.error("[coach-service] generateAiOneLiner 실패:", err);
-    getAuthUser().then(user => {
+    usageUser(usageUserId).then(user => {
       if (user) {
         logAiUsage({
           userId: user.id,

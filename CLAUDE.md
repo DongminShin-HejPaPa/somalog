@@ -54,6 +54,12 @@ app/actions/
 └── data-actions.ts          # serverResetAllData, serverLoadDemoData
 ```
 
+### AI 비서용 API (`/api/v1`)
+
+외부 AI 비서가 API 키(`slk_...`)로 하루 기록을 CRUD·마감한다. 쿠키 세션이 없어 서비스 롤로 다루므로
+**모든 쿼리에 `user_id` 를 직접 건다.** 저장·마감은 앱과 같은 `upsertDailyLogWith` / `closeDailyLogWith` 를 거친다.
+자세한 내용: `docs/agent-api.md` (코드: `lib/agent-api/`, `app/api/v1/`)
+
 ### Supabase 클라이언트
 
 - **Server Component / Server Action**: `lib/supabase/server.ts` → `createClient()`

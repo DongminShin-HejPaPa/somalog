@@ -7,12 +7,13 @@ vi.mock("@/lib/services/settings-service", () => ({
 }));
 vi.mock("@/lib/services/weekly-log-service", () => ({
   upsertWeeklyLog: vi.fn().mockResolvedValue(undefined),
+  upsertWeeklyLogWith: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { vi, beforeEach } from "vitest";
 import { createClient } from "@/lib/supabase/server";
 import { getSettings, getSettingsForUser } from "@/lib/services/settings-service";
-import { upsertWeeklyLog } from "@/lib/services/weekly-log-service";
+import { upsertWeeklyLogWith } from "@/lib/services/weekly-log-service";
 import {
   mockDailyLogRow,
   mockDailyLog,
@@ -32,11 +33,18 @@ import {
   getEventSeries,
 } from "@/lib/services/daily-log-service";
 
+/** maybeSingle 흉내 — single 과 같은 응답을 쓰되 "행 없음" 은 오류가 아니다 (실제 PostgREST 와 같음) */
+const asMaybe = (single: ReturnType<typeof vi.fn>) =>
+  vi.fn(async () => {
+    const r = await single();
+    return r?.error && !r.data ? { data: null, error: null } : r;
+  });
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getSettings).mockResolvedValue(mockSettings);
   vi.mocked(getSettingsForUser).mockResolvedValue(mockSettings);
-  vi.mocked(upsertWeeklyLog).mockResolvedValue({
+  vi.mocked(upsertWeeklyLogWith).mockResolvedValue({
     weekStart: "2024-01-15",
     weekEnd: "2024-01-21",
     avgWeight: 80,
@@ -212,6 +220,7 @@ describe("upsertDailyLog", () => {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnThis(),
           single: getSingle,
+          maybeSingle: asMaybe(getSingle),
           order: vi.fn().mockReturnThis(),
           gte: vi.fn().mockReturnThis(),
           lte: vi.fn().mockReturnThis(),
@@ -261,6 +270,7 @@ describe("upsertDailyLog", () => {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnThis(),
           single: getSingle,
+          maybeSingle: asMaybe(getSingle),
           order: vi.fn().mockReturnThis(),
           gte: vi.fn().mockReturnThis(),
           lte: vi.fn().mockReturnThis(),
@@ -291,7 +301,7 @@ describe("upsertDailyLog", () => {
   });
 
   it("TC-9: intensiveDayOn=false → intensiveDay가 null", async () => {
-    vi.mocked(getSettings).mockResolvedValue({
+    vi.mocked(getSettingsForUser).mockResolvedValue({
       ...mockSettings,
       intensiveDayOn: false,
     });
@@ -314,6 +324,7 @@ describe("upsertDailyLog", () => {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnThis(),
           single: getSingle,
+          maybeSingle: asMaybe(getSingle),
           order: vi.fn().mockReturnThis(),
           gte: vi.fn().mockReturnThis(),
           lte: vi.fn().mockReturnThis(),
@@ -364,6 +375,7 @@ describe("upsertDailyLog", () => {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnThis(),
           single: getSingle,
+          maybeSingle: asMaybe(getSingle),
           order: vi.fn().mockReturnThis(),
           gte: vi.fn().mockReturnThis(),
           lte: vi.fn().mockReturnThis(),
@@ -405,6 +417,7 @@ describe("upsertDailyLog", () => {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnThis(),
           single: getSingle,
+          maybeSingle: asMaybe(getSingle),
           order: vi.fn().mockReturnThis(),
           gte: vi.fn().mockReturnThis(),
           lte: vi.fn().mockReturnThis(),
@@ -540,7 +553,7 @@ describe("closeDailyLog", () => {
 
     const result = await closeDailyLog("2024-01-16");
 
-    expect(vi.mocked(upsertWeeklyLog)).not.toHaveBeenCalled();
+    expect(vi.mocked(upsertWeeklyLogWith)).not.toHaveBeenCalled();
     expect(result!.closed).toBe(true);
   });
 
@@ -589,7 +602,7 @@ describe("closeDailyLog", () => {
 
     await closeDailyLog("2024-01-21");
 
-    expect(vi.mocked(upsertWeeklyLog)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(upsertWeeklyLogWith)).toHaveBeenCalledTimes(1);
   });
 });
 

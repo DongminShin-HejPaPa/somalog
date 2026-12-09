@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import type { DbClient } from "@/lib/supabase/types";
 import type { DailyLog, DailyLogUpdate, WeightPoint, DailyEventPoint, Settings } from "@/lib/types";
 import { formatDate, getWeekRange } from "@/lib/utils/date-utils";
 import {
@@ -18,10 +19,10 @@ import {
   generateAiDailySummary,
 } from "@/lib/ai/coach-service";
 import { getSettings, getSettingsForUser } from "./settings-service";
-import { upsertWeeklyLog } from "./weekly-log-service";
+import { upsertWeeklyLogWith } from "./weekly-log-service";
 import { mockDailyLogs } from "@/lib/mock-data-new";
 
-function rowToDailyLog(row: Record<string, unknown>): DailyLog {
+export function rowToDailyLog(row: Record<string, unknown>): DailyLog {
   return {
     date: row.date as string,
     day: (row.day as number) ?? 0,
@@ -91,17 +92,22 @@ export async function getDailyLog(date: string): Promise<DailyLog | null> {
 
   if (!user) return null;
 
-  const { data, error } = await supabase
-    .from("daily_logs")
-    .select("*")
-    .eq("user_id", user.id)
-    .eq("date", date)
-    .single();
+  // 설정은 행 조회와 나란히 읽는다 — 예전엔 행을 읽은 뒤 getSettings() 가 인증 왕복부터
+  // 다시 했다(Route Handler 에선 React.cache 가 동작하지 않음).
+  const [{ data, error }, settings] = await Promise.all([
+    supabase
+      .from("daily_logs")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("date", date)
+      .single(),
+    getSettingsForUser(user.id),
+  ]);
 
   if (error || !data) return null;
 
   const log = rowToDailyLog(data as Record<string, unknown>);
-  return enrichSingleIntensiveDay(supabase, user.id, log);
+  return enrichSingleIntensiveDay(supabase, user.id, log, settings);
 }
 
 /**
@@ -112,12 +118,13 @@ export async function getDailyLog(date: string): Promise<DailyLog | null> {
  * 표시용 단일 조회는 항상 이 함수로 재계산해 enrichIntensiveDay(prefix-min)와 동일한
  * 결과를 보장한다. 체중이 없는 날은 직전(이전 날) 체중으로 판정한다.
  */
-async function enrichSingleIntensiveDay(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+export async function enrichSingleIntensiveDay(
+  supabase: DbClient,
   userId: string,
-  log: DailyLog
+  log: DailyLog,
+  knownSettings?: Settings
 ): Promise<DailyLog> {
-  const settings = await getSettings();
+  const settings = knownSettings ?? (await getSettings());
   if (!settings.intensiveDayOn) return log;
 
   const [{ data: lowestRow }, { data: prevRow }] = await Promise.all([
@@ -250,7 +257,7 @@ function shiftDate(date: string, days: number): string {
  * 보조 갱신이라 실패해도 저장 결과에는 영향이 없다.
  */
 export async function refreshFollowingAvg3d(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: DbClient,
   userId: string,
   date: string
 ): Promise<void> {
@@ -289,13 +296,37 @@ export async function upsertDailyLog(
 
   if (!user) throw new Error("Unauthorized");
 
-  // 1. 기존 로그 가져오기 — 동일 supabase 클라이언트 재사용 (별도 createClient/getUser 호출 방지)
-  const { data: existingRow } = await supabase
-    .from("daily_logs")
-    .select("*")
-    .eq("user_id", user.id)
-    .eq("date", date)
-    .single();
+  const { log } = await upsertDailyLogWith(supabase, user.id, date, data, getSettingsForUser(user.id));
+  return log;
+}
+
+/**
+ * 저장 파이프라인 본체 — 앱(쿠키 세션)과 에이전트 API(서비스 롤)가 같은 계산을 거친다.
+ * D+N, 수분 목표 스냅샷, 시작 대비 변화량, 3일 평균, Hard Reset 판정, 코치 피드백, 뒤 이틀 3일 평균.
+ *
+ * - settings: 이미 읽었거나 읽는 중인 설정 (기존 행 조회와 나란히 기다린다)
+ * - usageUserId: AI 사용량 기록의 주인 — 쿠키가 없는 경로에서만 넘긴다
+ * - 반환 row: 저장된 DB 행 그대로 (API 응답용 updated_at 등)
+ */
+export async function upsertDailyLogWith(
+  supabase: DbClient,
+  userId: string,
+  date: string,
+  data: DailyLogUpdate,
+  settingsSource: Settings | Promise<Settings>,
+  usageUserId?: string
+): Promise<{ log: DailyLog; created: boolean; row: Record<string, unknown> }> {
+  // 1. 기존 로그 + 설정을 나란히. 조회 실패를 "새 로그" 로 오인하면 빈 칸으로 덮어쓰게 되므로 throw.
+  const [{ data: existingRow, error: existingError }, settings] = await Promise.all([
+    supabase
+      .from("daily_logs")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("date", date)
+      .maybeSingle(),
+    settingsSource,
+  ]);
+  if (existingError) throw new Error(existingError.message);
   const existing = existingRow ? rowToDailyLog(existingRow as Record<string, unknown>) : null;
 
   const merged: DailyLog = existing
@@ -321,8 +352,11 @@ export async function upsertDailyLog(
         ...data,
       };
 
-  // 2. 설정 로드
-  const settings = await getSettings();
+  // 체중을 지웠으면 체중에서 나온 값도 함께 비운다 (체중 없는 날은 3일 평균을 쓰지 않는다)
+  if (data.weight === null) {
+    merged.avgWeight3d = null;
+    merged.weightChange = null;
+  }
 
   // 3. day는 항상 계산
   merged.day = computeDay(date, settings.dietStartDate);
@@ -342,14 +376,14 @@ export async function upsertDailyLog(
     supabase
       .from("daily_logs")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .lt("date", date)        // 현재 날짜보다 이전 기록만
       .order("date", { ascending: false })
       .limit(7),               // 최근 1주: avg3d 계산 + 피드백 최근 맥락용 공용
     supabase
       .from("daily_logs")
       .select("weight")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .neq("date", date)       // 현재 날짜 기록 제외 (새로 입력된 값과 비교)
       .not("weight", "is", null)
       .order("weight", { ascending: true })
@@ -408,13 +442,13 @@ export async function upsertDailyLog(
       dinnerAlcohol: "저녁 술", lateSnack: "야식", lateSnackAlcohol: "야식 술", note: "메모",
     };
     const changedField = primaryKey ? (fieldLabels[primaryKey] ?? null) : null;
-    merged.feedback = await generateAiFeedback(merged, prevWeight, settings, changedField, recentLogs);
+    merged.feedback = await generateAiFeedback(merged, prevWeight, settings, changedField, recentLogs, usageUserId);
   }
   // changedKeys가 비어 있으면(빈 로그 생성 등) 기존 feedback 그대로 유지 (신규 로그는 null)
 
 
   // 6. DB upsert
-  const row = dailyLogToRow(merged, user.id);
+  const row = dailyLogToRow(merged, userId);
 
   const { data: upserted, error } = await supabase
     .from("daily_logs")
@@ -426,10 +460,11 @@ export async function upsertDailyLog(
 
   // 지난 날의 체중을 바꿨으면 뒤 이틀의 3일 평균도 맞춘다
   if (data.weight !== undefined && (existing?.weight ?? null) !== merged.weight) {
-    await refreshFollowingAvg3d(supabase, user.id, date);
+    await refreshFollowingAvg3d(supabase, userId, date);
   }
 
-  return rowToDailyLog(upserted as Record<string, unknown>);
+  const savedRow = upserted as Record<string, unknown>;
+  return { log: rowToDailyLog(savedRow), created: !existingRow, row: savedRow };
 }
 
 /** 특정 필드를 null로 초기화 (항목 개별 삭제) */
@@ -467,7 +502,7 @@ export async function clearDailyLogField(
 
 /** 마감 1회에서 한 번만 확인·조회한 값들 — 마감 이벤트 판정이 재조회 없이 그대로 쓴다. */
 export interface CloseContext {
-  supabase: Awaited<ReturnType<typeof createClient>>;
+  supabase: DbClient;
   userId: string;
   settings: Settings;
   /** 마감 대상 로그 (마감 직전 상태) */
@@ -515,13 +550,39 @@ export async function closeDailyLog(
   const prevWeight = prevRow?.weight ? Number(prevRow.weight) : null;
   hooks?.onContext?.({ supabase, userId: user.id, settings, log: existing, prevWeight });
 
+  const closed = await closeDailyLogWith(supabase, user.id, settings, existing, prevWeight);
+  return closed?.log ?? null;
+}
+
+/** 마감에서 바꾸지 않는 입력 칸 (+ 거기서 나온 값) */
+const CLOSE_PRESERVED_KEYS = [
+  "weight", "avgWeight3d", "weightChange", "water", "waterGoal", "exercise",
+  "breakfast", "lunch", "dinner", "dinnerAlcohol", "lateSnack", "lateSnackAlcohol",
+  "customFieldValue", "note", "feedback",
+] as const satisfies readonly (keyof DailyLog)[];
+
+/**
+ * 마감 본체 — AI 총평·한줄 → 저장 → (일요일이면) 주간 로그. 앱과 에이전트 API 공용.
+ * existing 은 마감 직전 로그, prevWeight 는 이 날짜 이전 가장 최근 체중.
+ * 실패 시 null.
+ */
+export async function closeDailyLogWith(
+  supabase: DbClient,
+  userId: string,
+  settings: Settings,
+  existing: DailyLog,
+  prevWeight: number | null,
+  usageUserId?: string
+): Promise<{ log: DailyLog; row: Record<string, unknown> } | null> {
+  const date = existing.date;
+
   // 1. 총평 + 한줄 요약 생성 (AI 실패 시에도 반드시 upsert 진행)
   let dailySummary: string;
   let oneLiner: string;
   try {
     const results = await Promise.all([
-      generateAiDailySummary(existing, settings, prevWeight),
-      generateAiOneLiner(existing, settings)
+      generateAiDailySummary(existing, settings, prevWeight, usageUserId),
+      generateAiOneLiner(existing, settings, usageUserId)
     ]);
     dailySummary = results[0];
     oneLiner = results[1];
@@ -531,8 +592,13 @@ export async function closeDailyLog(
     oneLiner = "";
   }
 
-  const updated: DailyLog = { ...existing, dailySummary, oneLiner, closed: true };
-  const row = dailyLogToRow(updated, user.id);
+  const updated: Partial<DailyLog> = { ...existing, dailySummary, oneLiner, closed: true };
+  // 마감은 입력값을 바꾸지 않는다 — 비어 있는 입력 칸은 보내지 않는다. 앱이 들고 있던 로그가
+  // 오래됐을 때(그사이 다른 기기나 에이전트 API 가 채운 값) 빈 칸으로 덮어쓰지 않도록.
+  for (const k of CLOSE_PRESERVED_KEYS) {
+    if (updated[k] === null) delete updated[k];
+  }
+  const row = dailyLogToRow(updated, userId);
 
   const { data: upserted, error } = await supabase
     .from("daily_logs")
@@ -553,7 +619,7 @@ export async function closeDailyLog(
     const { data: weekRows } = await supabase
       .from("daily_logs")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .gte("date", weekStart)
       .lte("date", weekEnd);
 
@@ -573,7 +639,7 @@ export async function closeDailyLog(
     const exerciseDays = weekLogs.filter((l) => l.exercise !== null && l.exercise !== "N" && l.exercise !== "SKIP").length;
     const lateSnackCount = weekLogs.filter((l) => l.lateSnack !== null && l.lateSnack !== "N" && l.lateSnack !== "SKIP").length;
 
-    await upsertWeeklyLog({
+    await upsertWeeklyLogWith(supabase, userId, {
       weekStart,
       weekEnd,
       avgWeight,
@@ -588,7 +654,7 @@ export async function closeDailyLog(
     });
   }
 
-  return closedLog;
+  return { log: closedLog, row: upserted as Record<string, unknown> };
 }
 
 export async function regenerateDailySummary(date: string): Promise<DailyLog | null> {

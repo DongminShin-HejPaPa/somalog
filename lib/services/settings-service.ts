@@ -2,6 +2,7 @@ import { cache } from "react";
 import { revalidateTag } from "next/cache";
 import { getAuthUser } from "@/lib/supabase/server";
 import { createClient } from "@/lib/supabase/server";
+import type { DbClient } from "@/lib/supabase/types";
 import type { Settings, SettingsInput, SettingsUpdate, CustomFieldDef, InputPresets } from "@/lib/types";
 import { formatDate } from "@/lib/utils/date-utils";
 import { emptyInputPresets, normalizeInputPresets } from "@/lib/utils/input-presets";
@@ -130,6 +131,21 @@ const fetchSettingsOnce = cache(async (userId: string): Promise<Settings | null>
  */
 export async function getSettingsForUser(userId: string): Promise<Settings> {
   return (await fetchSettingsOnce(userId)) ?? createDefaultSettings();
+}
+
+/**
+ * 쿠키 세션이 없는 경로(에이전트 API)용 — 받은 클라이언트로 그 사람의 설정을 읽는다.
+ * 행이 없으면 기본값. getSettings 와 달리 조회 실패는 기본값으로 삼키지 않고 throw 한다
+ * (기본값으로 계산하면 D+N·변화량이 틀린 채 저장된다).
+ */
+export async function readSettingsWith(supabase: DbClient, userId: string): Promise<Settings> {
+  const { data, error } = await supabase
+    .from("settings")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? rowToSettings(data as Record<string, unknown>) : createDefaultSettings();
 }
 
 export async function getSettings(): Promise<Settings> {

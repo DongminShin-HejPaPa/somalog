@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/contexts/settings-context";
 import type { Settings, CustomFieldDef } from "@/lib/types";
 import Link from "next/link";
-import { LogOut, UserPen, ChevronRight, ChevronDown, Trash2, Trophy, Target, Bot, SlidersHorizontal } from "lucide-react";
+import { LogOut, UserPen, ChevronRight, ChevronDown, Trash2, Trophy, Target, Bot, SlidersHorizontal, Plug } from "lucide-react";
 import { serverResetAllData, serverLoadDemoData } from "@/app/actions/data-actions";
 import { actionDeleteCustomField } from "@/app/actions/settings-actions";
 import { mockSettings } from "@/lib/mock-data-new";
@@ -577,6 +577,21 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
       >
         <span className="text-sm font-semibold">공지사항</span>
         <ChevronRight className="w-4 h-4 text-muted-foreground" />
+      </Link>
+
+      {/* AI 비서 연결 (API 키) — 키 목록은 들어갔을 때만 읽는다 */}
+      <Link
+        href="/settings/agent-api"
+        className="flex items-center justify-between px-4 py-4 border-b border-border hover:bg-secondary/50 active:bg-secondary transition-colors"
+      >
+        <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+          <Plug className="w-4 h-4 text-navy" />
+          AI 비서 연결
+        </span>
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          기록 API
+          <ChevronRight className="w-4 h-4" />
+        </span>
       </Link>
 
       <CategoryGroup

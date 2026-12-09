@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import type { DbClient } from "@/lib/supabase/types";
 import type { WeeklyLog } from "@/lib/types";
 import { mockWeeklyLog } from "@/lib/mock-data-new";
 
@@ -78,7 +79,16 @@ export async function upsertWeeklyLog(log: WeeklyLog): Promise<WeeklyLog> {
 
   if (!user) throw new Error("Unauthorized");
 
-  const row = weeklyLogToRow(log, user.id);
+  return upsertWeeklyLogWith(supabase, user.id, log);
+}
+
+/** 이미 확인한 userId 와 클라이언트로 저장 (마감 경로·에이전트 API 공용) */
+export async function upsertWeeklyLogWith(
+  supabase: DbClient,
+  userId: string,
+  log: WeeklyLog
+): Promise<WeeklyLog> {
+  const row = weeklyLogToRow(log, userId);
 
   const { data, error } = await supabase
     .from("weekly_logs")

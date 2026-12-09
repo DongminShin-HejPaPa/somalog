@@ -10,6 +10,12 @@ const PUBLIC_PATHS = [
 ];
 
 export async function middleware(request: NextRequest) {
+  // 에이전트 API 는 쿠키 세션이 아니라 API 키로 들어온다 — 로그인 리다이렉트도,
+  // 세션 읽기(쿠키 파싱·토큰 갱신)도 필요 없다. 인증은 라우트(lib/agent-api/auth.ts)가 한다.
+  if (request.nextUrl.pathname.startsWith("/api/v1/")) {
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(

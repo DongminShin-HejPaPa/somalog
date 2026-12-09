@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, ChevronsRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/utils/date-utils";
+import { fetchInputDates } from "@/lib/api/input-api";
 
 interface DateHeaderProps {
   date: string;
@@ -52,6 +53,19 @@ function CalendarPicker({
   const [viewYear, setViewYear] = useState(initDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initDate.getMonth());
   const [showYearPicker, setShowYearPicker] = useState(false);
+  // 하나라도 입력한 날 — 달력을 열 때 한 번 받아 온다 (날짜 칼럼만, 응답이 오면 점이 나타난다)
+  const [inputDates, setInputDates] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    let alive = true;
+    fetchInputDates(minDate)
+      .then((dates) => {
+        if (alive) setInputDates(new Set(dates));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [minDate]);
 
   const prevMonth = () => {
     if (viewMonth === 0) {
@@ -88,7 +102,7 @@ function CalendarPicker({
   const todayStr = maxDate;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-[400px] mx-auto p-4 pb-6">
         {/* Month navigation header */}
@@ -157,6 +171,7 @@ function CalendarPicker({
                 const isDisabled = dateStr > maxDate || dateStr < minDate;
                 const isSelected = dateStr === currentDate;
                 const isToday = dateStr === todayStr;
+                const hasInput = inputDates.has(dateStr);
                 return (
                   <button
                     key={i}
@@ -166,7 +181,7 @@ function CalendarPicker({
                       onClose();
                     }}
                     className={cn(
-                      "aspect-square flex items-center justify-center text-sm rounded-full transition-colors mx-auto w-9 h-9",
+                      "relative aspect-square flex items-center justify-center text-sm rounded-full transition-colors mx-auto w-9 h-9",
                       isSelected
                         ? "bg-navy text-white font-bold"
                         : isDisabled
@@ -177,6 +192,16 @@ function CalendarPicker({
                     )}
                   >
                     {day}
+                    {hasInput && (
+                      <span
+                        aria-label="입력한 날"
+                        data-testid="calendar-input-dot"
+                        className={cn(
+                          "absolute bottom-[3px] left-1/2 -translate-x-1/2 w-1 h-1 rounded-full",
+                          isSelected ? "bg-white/80" : "bg-navy/60"
+                        )}
+                      />
+                    )}
                   </button>
                 );
               })}

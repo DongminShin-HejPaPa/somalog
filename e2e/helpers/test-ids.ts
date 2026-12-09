@@ -34,6 +34,7 @@ export const TEST_IDS = {
   DATE_PREV: "date-prev",
   DATE_NEXT: "date-next",
   DATE_DISPLAY: "date-display",
+  CALENDAR_INPUT_DOT: "calendar-input-dot",
   DATE_TODAY: "date-today",
   DATE_STATUS_SKIPPED: "date-status-skipped",
   PENDING_BANNER: "pending-banner",

@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { describeAuthError, logAuthError } from "@/lib/utils/auth-error";
 
 export type ForgotState = { error?: string; success?: boolean };
 
@@ -25,6 +26,9 @@ export async function requestPasswordReset(
     redirectTo: `${origin}/auth/callback?next=/reset-password`,
   });
 
-  if (error) return { error: "이메일 발송에 실패했습니다. 다시 시도해주세요." };
+  if (error) {
+    logAuthError("reset-request", error);
+    return { error: describeAuthError(error, "reset-request") };
+  }
   return { success: true };
 }

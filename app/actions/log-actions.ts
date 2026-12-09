@@ -15,6 +15,7 @@ import {
   regenerateDailySummary,
   fillMissingAndAutoClose,
   getInputDates,
+  getPreviousWeight,
   type PendingRange,
   skipPendingBeforeToday,
   skipDailyLog,
@@ -124,6 +125,15 @@ export async function actionReopenDailyLog(
   revalidatePath("/log");
   revalidatePath("/graph");
   return result;
+}
+
+/** 체중 입력 기본값: date 이전 가장 최근 체중. 실패 시 null. */
+export async function actionGetPreviousWeight(date: string): Promise<number | null> {
+  try {
+    return await getPreviousWeight(date);
+  } catch {
+    return null;
+  }
 }
 
 /** 입력 탭 달력용: from ~ 오늘 사이 하나라도 입력한 날짜. 실패 시 빈 목록. */

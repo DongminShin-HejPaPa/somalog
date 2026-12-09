@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { actionGetDailyLog, actionGetRecentDailyLogs, actionCloseDailyLog } from "@/app/actions/log-actions";
+import {
+  actionGetDailyLog,
+  actionGetRecentDailyLogs,
+  actionCloseDailyLog,
+  actionSkipPendingBeforeToday,
+} from "@/app/actions/log-actions";
 import { fetchHomeInitialData, fetchPrefetchData, fetchAutoCloseOldLogs } from "@/lib/api/boot-api";
 import { fetchRecentLogs } from "@/lib/api/input-api";
 import { HomeContent } from "./home-content";
@@ -14,11 +19,19 @@ import { useSettings } from "@/lib/contexts/settings-context";
 import type { DailyLog, GoalEvent, WeightPoint } from "@/lib/types";
 import { logStore } from "@/lib/stores/log-store";
 import { markHomeEntry } from "@/lib/utils/entry-route";
+import type { SkipPrompt } from "@/components/input/skip-pending-sheet";
+import { isSkipPromptQuiet, rememberSkipPromptDeclined } from "@/lib/utils/skip-prompt";
 
 const GoalCeremony = dynamic(
   () => import("@/components/celebration/goal-ceremony"),
   { ssr: false }
 );
+
+// 밀린 날 건너뛰기 시트 — 드물게 쓰여 지연 로드 (제안이 도착하면 받아서 띄운다)
+const loadSkipSheet = () => import("@/components/input/skip-pending-sheet");
+const SkipPendingSheet = dynamic(() => loadSkipSheet().then((m) => m.SkipPendingSheet), {
+  ssr: false,
+});
 
 /** 첫 기록일부터의 누적 일수 — 이전 챕터 존재 시 보조 표시용 (추가 쿼리 없이 캐시된 전체 로그 사용) */
 function computeCumulativeDay(logs: WeightPoint[] | null, today: string): number | null {
@@ -57,6 +70,11 @@ export function HomeContainer({ userId, initialDisplayName }: HomeContainerProps
   const [goalEvent, setGoalEvent] = useState<GoalEvent | null>(null);
   const [goalToast, setGoalToast] = useState<string | null>(null);
   const [cumulativeDay, setCumulativeDay] = useState<number | null>(null);
+  // 전체 체중 시리즈(그래프용 경량 캐시) — 최근 2주에 체중이 없을 때(오랜만의 복귀) 진행률 폴백
+  const [weightSeries, setWeightSeries] = useState<WeightPoint[] | null>(null);
+  const [skipPrompt, setSkipPrompt] = useState<SkipPrompt | null>(null);
+  const [skipToast, setSkipToast] = useState<string | null>(null);
+  const mountedRef = useRef(true);
   const { settings } = useSettings();
 
   useEffect(() => {
@@ -78,6 +96,7 @@ export function HomeContainer({ userId, initialDisplayName }: HomeContainerProps
 
     // 누적 일수: 이미 캐시된 전체 로그가 있으면 즉시 계산 (신규 쿼리 없음)
     setCumulativeDay(computeCumulativeDay(logStore.getAllLogs(), today));
+    setWeightSeries(logStore.getAllLogs());
 
     // 마운트 시 무조건 최신 데이터 1회 fetch.
     // familyTime ChatRoom 과 동일: 캐시는 "즉시 표시", 네트워크는 "백그라운드 동기화".
@@ -113,6 +132,7 @@ export function HomeContainer({ userId, initialDisplayName }: HomeContainerProps
           if (res.all) {
             logStore.setAllLogs(res.all);
             setCumulativeDay(computeCumulativeDay(res.all, today));
+            setWeightSeries(res.all);
           }
           if (res.low) logStore.setLowestWeight(res.low);
         })
@@ -125,7 +145,10 @@ export function HomeContainer({ userId, initialDisplayName }: HomeContainerProps
     logStore.runAutoCloseOnce(() => fetchAutoCloseOldLogs())
       ?.then(async (result) => {
         if (result.filledCount + result.closedCount > 0) {
+          const skipVersion = logStore.getSkipVersion();
           const { logs: updatedLogs } = await fetchRecentLogs(30);
+          // 그 사이 "모두 건너뛰기"를 했다면 건너뛰기 전 상태일 수 있다 → 버린다.
+          if (skipVersion !== logStore.getSkipVersion()) return;
           logStore.setRecentLogs(updatedLogs);
           setRecentLogs(updatedLogs);
           const newFirstUnclosed = logStore.getFirstUnclosedLog();
@@ -135,6 +158,27 @@ export function HomeContainer({ userId, initialDisplayName }: HomeContainerProps
         }
       })
       .catch(() => {});
+
+    // 오랜만에 들어왔으면 "밀린 기록부터 마감하세요" 대신 건너뛸지 먼저 묻는다.
+    logStore
+      .getAutoClosePromise<Awaited<ReturnType<typeof fetchAutoCloseOldLogs>>>()
+      ?.then((result) => {
+        if (!mountedRef.current || !result.hadOldUnclosed || !result.oldUnclosedRange) return;
+        if (isSkipPromptQuiet(userId, formatDate(new Date()))) return;
+        if (!logStore.claimWelcomePrompt()) return;
+        const range = result.oldUnclosedRange;
+        loadSkipSheet()
+          .then(() => {
+            if (mountedRef.current) setSkipPrompt({ ...range, reason: "welcome" });
+          })
+          .catch(() => {});
+      })
+      .catch(() => {});
+
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 인사말: 필요한 데이터가 준비될 때마다 갱신
@@ -143,6 +187,45 @@ export function HomeContainer({ userId, initialDisplayName }: HomeContainerProps
       setGreeting(getGreetingMessage(initialDisplayName, activeLog, recentLogs, settings, greetingSeed));
     }
   }, [initialDisplayName, activeLog, recentLogs, settings, greetingSeed]);
+
+  /** 밀린 날 모두 건너뛰기 — 캐시·화면을 먼저 오늘 기준으로 바꾸고 서버에 반영 (입력 탭과 같은 규칙). */
+  const handleSkipPending = async () => {
+    setSkipPrompt(null);
+    const today = formatDate(new Date());
+    const before = activeLog;
+    const originals = logStore.skipPendingBefore(today);
+    const recent = logStore.getRecentLogs();
+    if (recent) setRecentLogs([...recent]);
+    const todayLog = logStore.getLog(today) ?? null;
+    if (todayLog) setActiveLog(todayLog);
+    // 일수는 시트에서 보여 준(서버가 센) 값 — 메모리엔 최근 30일만 있어 하루 모자랄 수 있다.
+    const agreed = skipPrompt?.count ?? originals.length;
+    if (agreed > 0) {
+      setSkipToast(`밀린 ${agreed}일을 건너뛰었어요 · 오늘부터 기록해요`);
+      setTimeout(() => setSkipToast(null), 3500);
+    }
+
+    const count = await actionSkipPendingBeforeToday().catch(() => null);
+    if (count === null) {
+      logStore.putLogs(originals);
+      const restored = logStore.getRecentLogs();
+      if (restored) setRecentLogs([...restored]);
+      setActiveLog(before);
+      setSkipToast("건너뛰지 못했어요. 잠시 후 다시 시도해주세요.");
+      setTimeout(() => setSkipToast(null), 3500);
+      return;
+    }
+    fetchHomeInitialData()
+      .then((data) => {
+        const newActive = data.firstUnclosed ?? data.todayLog ?? null;
+        setRecentLogs(data.recentLogs);
+        setActiveLog(newActive);
+        logStore.setRecentLogs(data.recentLogs);
+        if (data.todayLog) logStore.setLog(data.todayLog);
+        if (userId) logStore.saveHomeCache(userId, data.recentLogs, newActive);
+      })
+      .catch(() => {});
+  };
 
   const handleCloseDay = async () => {
     if (!activeLog || activeLog.closed || isClosingDay) return;
@@ -191,6 +274,23 @@ export function HomeContainer({ userId, initialDisplayName }: HomeContainerProps
           </div>
         </div>
       )}
+      {skipPrompt && (
+        <SkipPendingSheet
+          prompt={skipPrompt}
+          onConfirm={handleSkipPending}
+          onCancel={() => {
+            if (skipPrompt.reason === "welcome") rememberSkipPromptDeclined(userId, formatDate(new Date()));
+            setSkipPrompt(null);
+          }}
+        />
+      )}
+      {skipToast && (
+        <div className="fixed bottom-20 inset-x-0 flex justify-center z-50 pointer-events-none px-4">
+          <div className="bg-navy text-white text-sm font-semibold px-5 py-2.5 rounded-full shadow-xl text-center">
+            {skipToast}
+          </div>
+        </div>
+      )}
       <header className="px-4 pt-4 pb-2">
         <div className="flex items-center justify-between">
           <div className="flex items-end gap-2">
@@ -221,6 +321,7 @@ export function HomeContainer({ userId, initialDisplayName }: HomeContainerProps
         todayLog={activeLog}
         recentLogs={recentLogs.slice(0, 14)}
         cumulativeDay={cumulativeDay ?? undefined}
+        weightSeries={weightSeries}
         onCloseToday={handleCloseDay}
         isClosingToday={isClosingDay}
       />

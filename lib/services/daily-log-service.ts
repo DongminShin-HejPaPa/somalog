@@ -507,7 +507,8 @@ export async function regenerateDailySummary(date: string): Promise<DailyLog | n
       .limit(1)
       .single(),
   ]);
-  if (!existing || !existing.closed) return null;
+  // 건너뛴 날(closed + 하루평가 없음)은 대상이 아니다 — 재생성하면 마감으로 바뀌어 버린다.
+  if (!existing || !existing.closed || existing.dailySummary === null) return null;
 
   const prevWeight = (prevRow?.weight as number | null) ?? null;
 
@@ -607,21 +608,28 @@ export async function loadMockDailyLogs(): Promise<void> {
     .upsert(rows, { onConflict: "user_id,date" });
 }
 
+/** 밀린 날이 이만큼 쌓이면 앱 진입 시 "건너뛸까요?" 를 먼저 묻는다 */
+const WELCOME_SKIP_MIN_PENDING = 7;
+
 /**
  * 누락된 날짜 생성 + 오래된 미마감 로그 일괄 마감.
  *
  * 동작:
  * 1. 최근 1년 이내 기존 로그 전체 조회
- * 2. 첫 로그 ~ 어제 사이 빠진 날짜를 closed=true 빈 로그로 채움
- * 3. 마지막 로그 날짜로부터 7일 이상 경과 + 미마감 날짜 존재 시
- *    (가장 오래된 미마감일 ~ 어제) 범위를 반환 → 클라이언트가 확인 후 처리
- * 4. 그 외에는 기존 30일 초과 마감 규칙 유지
+ * 2. 첫 로그 ~ 어제 사이 빠진 날짜를 closed=false 빈 로그로 채움
+ * 3. 30일 넘게 지난 미마감일은 조용히 건너뜀 처리 (closed=true, 하루평가 없음 —
+ *    마감 집계에는 들어가지 않는다. lib/utils/log-status.ts 참고)
+ * 4. 남은 미마감일이 WELCOME_SKIP_MIN_PENDING 일 이상이면 범위·일수를 반환
+ *    → 클라이언트가 건너뛸지 묻는다 (여기선 건너뛰지 않음)
+ *
+ * 예전엔 "마지막 로그 행으로부터 7일 경과"로 판단했는데, 첫 접속에서 빈 날을 채우고 나면
+ * 그 값이 1이 돼 다시는 묻지 않았다 — 밀린 날이 30일 쌓인 채로 남는 원인이었다.
  */
 export async function fillMissingAndAutoClose(): Promise<{
   filledCount: number;
   closedCount: number;
   hadOldUnclosed: boolean;
-  oldUnclosedRange: { from: string; to: string } | null;
+  oldUnclosedRange: { from: string; to: string; count: number } | null;
 }> {
   const supabase = await createClient();
   const {
@@ -658,13 +666,6 @@ export async function fillMissingAndAutoClose(): Promise<{
     existingMap.set(row.date as string, row.closed as boolean);
   }
 
-  // 마지막 로그 날짜 (채우기 전 기준 — 실제 마지막 접속일)
-  const maxExistingDate = existingRows[existingRows.length - 1].date as string;
-  const msPerDay = 86400000;
-  const daysSinceLastLog = Math.floor(
-    (new Date(today + "T00:00:00").getTime() - new Date(maxExistingDate + "T00:00:00").getTime()) / msPerDay
-  );
-
   // 첫 로그 날짜 ~ 어제 사이 누락된 날짜 탐색
   const rangeStart = existingRows[0].date as string;
   const missingDates: string[] = [];
@@ -695,26 +696,30 @@ export async function fillMissingAndAutoClose(): Promise<{
     }
   }
 
-  // 트리거: 마지막 로그 날짜로부터 7일 이상 경과 + 미마감 날짜 존재
-  // 범위: 가장 오래된 미마감일 ~ 어제 (자동 마감 안 함 — 클라이언트 확인 후 처리)
-  const unclosedDates = [...existingMap.entries()]
-    .filter(([date, closed]) => !closed && date !== today)
-    .map(([date]) => date)
-    .sort();
-
-  const hadOldUnclosed = daysSinceLastLog >= 7 && unclosedDates.length > 0;
-  const oldUnclosedRange = hadOldUnclosed
-    ? { from: unclosedDates[0], to: yesterday }
-    : null;
-
-  // 기본: 30일 초과 미마감만 조용히 마감 (7일 초과분은 클라이언트 확인 후 별도 처리)
-  let closedCount = 0;
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
   const cutoff30d = formatDate(thirtyDaysAgo);
+
+  // 트리거: (30일 정리 후에도) 남은 미마감일이 일주일치 이상
+  const unclosedDates = [...existingMap.entries()]
+    .filter(([date, closed]) => !closed && date !== today && date >= cutoff30d)
+    .map(([date]) => date)
+    .sort();
+
+  const hadOldUnclosed = unclosedDates.length >= WELCOME_SKIP_MIN_PENDING;
+  const oldUnclosedRange = hadOldUnclosed
+    ? {
+        from: unclosedDates[0],
+        to: unclosedDates[unclosedDates.length - 1],
+        count: unclosedDates.length,
+      }
+    : null;
+
+  // 30일 초과 미마감은 조용히 건너뜀 처리 — 하루평가를 남기지 않으므로 마감으로 세지 않는다.
+  let closedCount = 0;
   const { data: closedData, error: closeErr } = await supabase
     .from("daily_logs")
-    .update({ closed: true })
+    .update({ closed: true, daily_summary: null, one_liner: null })
     .eq("user_id", user.id)
     .eq("closed", false)
     .lt("date", cutoff30d)
@@ -724,10 +729,14 @@ export async function fillMissingAndAutoClose(): Promise<{
   return { filledCount, closedCount, hadOldUnclosed, oldUnclosedRange };
 }
 
+/** 건너뛰기 = 하루평가 없이 닫기. 마감 집계에서 빠진다 (lib/utils/log-status.ts). */
+const SKIP_PATCH = { closed: true, daily_summary: null, one_liner: null } as const;
+
 /**
- * 사용자가 확인한 후 오늘 제외 미마감 로그를 전체 마감.
+ * 오늘 이전의 밀린 날(미마감)을 모두 건너뛴다. 입력 값은 그대로 둔다.
+ * 반환: 건너뛴 날짜 수. 실패 시 throw.
  */
-export async function closeAllUnclosedExceptToday(): Promise<number> {
+export async function skipPendingBeforeToday(): Promise<number> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -737,14 +746,40 @@ export async function closeAllUnclosedExceptToday(): Promise<number> {
   const today = formatDate(new Date());
   const { data, error } = await supabase
     .from("daily_logs")
-    .update({ closed: true })
+    .update(SKIP_PATCH)
     .eq("user_id", user.id)
     .eq("closed", false)
-    .neq("date", today)
+    .lt("date", today)
     .select("date");
 
-  if (error || !data) return 0;
-  return data.length;
+  if (error) throw new Error(error.message);
+  return data?.length ?? 0;
+}
+
+/**
+ * 지난 하루를 건너뛴다 (AI 호출 없음). 오늘·마감된 날은 대상이 아니다 → null.
+ */
+export async function skipDailyLog(date: string): Promise<DailyLog | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const today = formatDate(new Date());
+  if (date >= today) return null;
+
+  const { data, error } = await supabase
+    .from("daily_logs")
+    .update(SKIP_PATCH)
+    .eq("user_id", user.id)
+    .eq("date", date)
+    .eq("closed", false)
+    .select()
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return rowToDailyLog(data as Record<string, unknown>);
 }
 
 /**

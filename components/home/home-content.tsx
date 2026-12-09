@@ -6,19 +6,22 @@ import { useSettings } from "@/lib/contexts/settings-context";
 import { DietProgressBanner } from "./diet-progress-banner";
 import { InputStatusChips } from "./input-status-chips";
 import { CoachOneLiner } from "./coach-one-liner";
-import type { DailyLog } from "@/lib/types";
+import type { DailyLog, WeightPoint } from "@/lib/types";
 import { formatDate, getDayNumber } from "@/lib/utils/date-utils";
+import { isClosedByUser } from "@/lib/utils/log-status";
 
 interface HomeContentProps {
   todayLog: DailyLog | null;
   recentLogs: DailyLog[];
   /** 첫 기록일부터의 누적 일수 (이전 챕터 보조 표시용) */
   cumulativeDay?: number;
+  /** 전체 체중 시리즈 — 최근 기록에 체중이 없을 때 마지막 체중을 찾는 폴백 */
+  weightSeries?: WeightPoint[] | null;
   onCloseToday?: () => void;
   isClosingToday?: boolean;
 }
 
-export function HomeContent({ todayLog, recentLogs, cumulativeDay, onCloseToday, isClosingToday }: HomeContentProps) {
+export function HomeContent({ todayLog, recentLogs, cumulativeDay, weightSeries, onCloseToday, isClosingToday }: HomeContentProps) {
   const { settings } = useSettings();
 
   if (!todayLog) {
@@ -32,7 +35,8 @@ export function HomeContent({ todayLog, recentLogs, cumulativeDay, onCloseToday,
   }
 
   // 오늘 표시 중인 로그가 마감되지 않았다면, 그 이전의 "가장 최근 마감된 로그"를 찾아 하루평가 표시
-  const lastClosedLog = recentLogs.find(l => l.closed && l.date < todayLog.date);
+  // (건너뛴 날은 하루평가가 없으니 건너뛴다)
+  const lastClosedLog = recentLogs.find(l => isClosedByUser(l) && l.date < todayLog.date);
 
   const shownLog = todayLog.closed ? todayLog : (lastClosedLog ?? null);
   const dailySummary = shownLog?.dailySummary ?? null;
@@ -59,7 +63,19 @@ export function HomeContent({ todayLog, recentLogs, cumulativeDay, onCloseToday,
   const lastKnownWithWeight = recentLogs.find(
     (l) => l.date !== todayLog.date && l.weight !== null
   );
-  const fallbackWeight = todayLog.weight === null ? (lastKnownWithWeight?.weight ?? null) : null;
+  // 최근 2주에 체중이 없으면(오랜만의 복귀) 전체 시리즈에서 마지막 체중을 쓴다 — 진행률이 0% 로 보이지 않게.
+  let seriesWeight: number | null = null;
+  if (todayLog.weight === null && !lastKnownWithWeight && weightSeries) {
+    let latestDate = "";
+    for (const p of weightSeries) {
+      if (p.weight !== null && p.date < todayLog.date && p.date > latestDate) {
+        latestDate = p.date;
+        seriesWeight = p.weight;
+      }
+    }
+  }
+  const fallbackWeight =
+    todayLog.weight === null ? (lastKnownWithWeight?.weight ?? seriesWeight) : null;
 
   const currentChapterDay = settings.dietStartDate
     ? Math.max(getDayNumber(todayLog.date, settings.dietStartDate), 1)

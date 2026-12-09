@@ -276,3 +276,69 @@ describe("LogStore - hydrateFromHomeCache (콜드 문서 진입 부팅)", () => 
     expect(logStore.hydrateFromHomeCache("userB")).toBe(false);
   });
 });
+
+describe("LogStore - 밀린 날 건너뛰기 (낙관적 갱신)", () => {
+  const today = formatDate(new Date());
+  const daysAgo = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return formatDate(d);
+  };
+
+  it("오늘 이전 미마감만 건너뜀으로 바꾸고, 바뀌기 전 로그를 돌려준다", () => {
+    logStore.setRecentLogs([
+      makeLog(today, { closed: false }),
+      makeLog(daysAgo(1), { closed: false, weight: 70 }),
+      makeLog(daysAgo(2), { closed: true, dailySummary: "평가" }),
+      makeLog(daysAgo(3), { closed: false }),
+    ]);
+
+    const originals = logStore.skipPendingBefore(today);
+
+    expect(originals.map((l) => l.date).sort()).toEqual([daysAgo(3), daysAgo(1)]);
+    expect(originals.every((l) => !l.closed)).toBe(true);
+    expect(logStore.getLog(daysAgo(1))).toMatchObject({ closed: true, dailySummary: null, weight: 70 });
+    expect(logStore.getLog(daysAgo(2))?.dailySummary).toBe("평가"); // 마감한 날은 그대로
+    expect(logStore.getLog(today)?.closed).toBe(false); // 오늘은 그대로
+    // 첫 미마감 = 오늘 → 홈/입력 탭이 더는 지난날로 끌고 가지 않는다
+    expect(logStore.getFirstUnclosedLog()?.date).toBe(today);
+  });
+
+  it("putLogs 로 되돌리면 다시 밀린 날이 된다", () => {
+    logStore.setRecentLogs([makeLog(today), makeLog(daysAgo(1), { closed: false })]);
+    const originals = logStore.skipPendingBefore(today);
+    logStore.putLogs(originals);
+    expect(logStore.getLog(daysAgo(1))?.closed).toBe(false);
+    expect(logStore.getFirstUnclosedLog()?.date).toBe(daysAgo(1));
+  });
+
+  it("건너뛰면 skipVersion 이 올라간다 (늦게 도착한 조회를 버리는 기준)", () => {
+    const v = logStore.getSkipVersion();
+    logStore.skipPendingBefore(today);
+    expect(logStore.getSkipVersion()).toBe(v + 1);
+  });
+
+  it("건너뛴 결과가 홈 영속 캐시에도 반영된다 (다음 콜드 진입에 지난날이 안 뜸)", () => {
+    logStore.invalidateIfUserChanged("userA");
+    logStore.setRecentLogs([makeLog(today), makeLog(daysAgo(1), { closed: false })]);
+    logStore.skipPendingBefore(today);
+    const raw = JSON.parse(localStorage.getItem("somalog_home_v1:userA")!);
+    expect(raw.activeLog.date).toBe(today);
+  });
+});
+
+describe("LogStore - 건너뛰기 제안은 세션당 한 번", () => {
+  it("claimWelcomePrompt 는 처음 한 번만 true", () => {
+    expect(logStore.claimWelcomePrompt()).toBe(true);
+    expect(logStore.claimWelcomePrompt()).toBe(false);
+  });
+
+  it("정리 결과 promise 를 다른 화면도 받아 본다", async () => {
+    const p = logStore.runAutoCloseOnce(async () => ({ hadOldUnclosed: true }));
+    expect(p).not.toBeNull();
+    expect(logStore.runAutoCloseOnce(async () => ({ hadOldUnclosed: false }))).toBeNull();
+    await expect(logStore.getAutoClosePromise<{ hadOldUnclosed: boolean }>()).resolves.toEqual({
+      hadOldUnclosed: true,
+    });
+  });
+});

@@ -296,13 +296,18 @@ export async function evaluateCloseEvents(ctx: CloseContext): Promise<CloseEvent
           .limit(1)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    // 연속 기록 = 연속 "마감" 일. 빈 날 채우기로 생긴 행이나 건너뛴 날(하루평가 없음)은
+    // 기록이 아니다 — 행 존재만 세면 오랜 공백 뒤 첫 마감에 수백 일 연속으로 잡혔다.
+    // 지금 마감 중인 날은 아직 closed 가 아닐 수 있어 제외하고 아래에서 더한다.
     supabase
       .from("daily_logs")
       .select("date")
       .eq("user_id", userId)
-      .lte("date", log.date)
+      .lt("date", log.date)
+      .eq("closed", true)
+      .not("daily_summary", "is", null)
       .order("date", { ascending: false })
-      .limit(STREAK_FETCH_CAP + 1),
+      .limit(STREAK_FETCH_CAP),
     supabase
       .from("weekly_logs")
       .select("avg_weight")
@@ -310,11 +315,15 @@ export async function evaluateCloseEvents(ctx: CloseContext): Promise<CloseEvent
       .order("week_start", { ascending: false })
       .limit(maxWeeklyMilestone + 2),
     // 최초 달성 스냅샷의 기록 일수 — 목표 이하일 때만 필요
+    // (지금 마감 중인 날은 빼고 세서 아래에서 +1 — 위 연속 기록과 같은 이유)
     goalCandidate
       ? supabase
           .from("daily_logs")
           .select("*", { count: "exact", head: true })
           .eq("user_id", userId)
+          .neq("date", log.date)
+          .eq("closed", true)
+          .not("daily_summary", "is", null)
       : Promise.resolve({ count: null }),
   ]);
 
@@ -335,7 +344,7 @@ export async function evaluateCloseEvents(ctx: CloseContext): Promise<CloseEvent
         targetWeight: settings.targetWeight,
         finalWeight: weight as number,
         daysElapsed: log.day,
-        recordedDays: (countRes as { count: number | null }).count ?? 0,
+        recordedDays: ((countRes as { count: number | null }).count ?? 0) + 1,
       };
       return {
         goalEvent: { kind, snapshot },
@@ -431,6 +440,7 @@ export async function evaluateCloseEvents(ctx: CloseContext): Promise<CloseEvent
 
   // 연속 기록 (10일 단위)
   const dates = ((streakRes.data ?? []) as { date: string }[]).map((r) => r.date);
+  dates.push(log.date);
   const streak = decideStreakMilestone({
     currentStreak: computeCurrentStreak(dates, log.date),
     reachedMilestones: reachedNumbers(types, STREAK_PREFIX),
@@ -487,7 +497,17 @@ export async function getJourneyReport(): Promise<JourneyReport | null> {
   const sortedWeights = [...withWeight].sort((a, b) => a.date.localeCompare(b.date));
 
   const finalWeight = sortedWeights[sortedWeights.length - 1].weight;
-  const recordedDays = sorted.length;
+  // 기록한 날 = 하나라도 입력한 날. 빈 날 채우기로 생긴 행·건너뛴 빈 날은 세지 않는다.
+  const recordedDays = sorted.filter(
+    (l) =>
+      l.weight !== null ||
+      l.water !== null ||
+      l.exercise !== null ||
+      l.breakfast !== null ||
+      l.lunch !== null ||
+      l.dinner !== null ||
+      l.lateSnack !== null
+  ).length;
 
   // 비율 계산: 해당 항목을 실제로 입력한 날만 분모로 사용 (입력 자체가 없는 날은 제외)
   const exerciseEnteredDays = sorted.filter((l) => l.exercise !== null).length;

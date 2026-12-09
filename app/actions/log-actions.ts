@@ -14,7 +14,8 @@ import {
   getWeightSeries,
   regenerateDailySummary,
   fillMissingAndAutoClose,
-  closeAllUnclosedExceptToday,
+  skipPendingBeforeToday,
+  skipDailyLog,
   getFirstUnclosedLog,
   clearDailyLogField,
 } from "@/lib/services/daily-log-service";
@@ -175,16 +176,28 @@ export async function actionAutoCloseOldLogs(): Promise<{
   filledCount: number;
   closedCount: number;
   hadOldUnclosed: boolean;
-  oldUnclosedRange: { from: string; to: string } | null;
+  oldUnclosedRange: { from: string; to: string; count: number } | null;
 }> {
   return fillMissingAndAutoClose();
 }
 
-export async function actionCloseAllUnclosedExceptToday(): Promise<number> {
-  const result = await closeAllUnclosedExceptToday();
+/** 밀린 날(오늘 이전 미마감)을 모두 건너뛴다. 실패 시 null. */
+export async function actionSkipPendingBeforeToday(): Promise<number | null> {
+  try {
+    const count = await skipPendingBeforeToday();
+    revalidatePath("/home");
+    revalidatePath("/log");
+    return count;
+  } catch {
+    return null;
+  }
+}
+
+/** 지난 하루를 건너뛴다 (AI 호출 없음). 대상이 아니거나 실패 시 null. */
+export async function actionSkipDailyLog(date: string): Promise<DailyLog | null> {
+  const result = await skipDailyLog(date);
   revalidatePath("/home");
   revalidatePath("/log");
-  revalidatePath("/graph");
   return result;
 }
 

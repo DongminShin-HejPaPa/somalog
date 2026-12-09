@@ -4,6 +4,7 @@ import type { DailyLog, WeeklyLog, WeightPoint } from "@/lib/types";
 import { perfLog } from "@/lib/utils/perf-log";
 import { formatDate } from "@/lib/utils/date-utils";
 import { clearEntryRouteState, syncInputDone } from "@/lib/utils/entry-route";
+import { asSkipped } from "@/lib/utils/log-status";
 
 const STALE_MS = 2 * 60 * 1000; // 2 minutes
 const HOME_CACHE_KEY_PREFIX = "somalog_home_v1:";
@@ -69,6 +70,10 @@ class LogStore {
   private lowestWeightFetched = false;
   private lastFetchTime = 0;
   private autoCloseFired = false;
+  private autoClosePromise: Promise<unknown> | null = null;
+  private welcomePromptClaimed = false;
+  /** skipPendingBefore 호출 횟수 — 그 전에 출발한 백그라운드 조회가 건너뜀을 되돌리지 않게 비교용 */
+  private skipVersion = 0;
 
   getLog(date: string): DailyLog | undefined {
     return this.cache.get(date);
@@ -186,6 +191,45 @@ class LogStore {
     return this.lowestWeightFetched;
   }
 
+  /**
+   * 오늘 이전의 미마감 로그를 모두 건너뜀으로 바꾼다 (낙관적 갱신, 영속화 1회).
+   * 바뀌기 전 로그들을 돌려준다 — 서버 반영이 실패하면 putLogs 로 되돌린다.
+   */
+  skipPendingBefore(today: string): DailyLog[] {
+    this.skipVersion++;
+    const originals = new Map<string, DailyLog>();
+    for (const [date, log] of this.cache) {
+      if (!log.closed && date < today) {
+        originals.set(date, log);
+        this.cache.set(date, asSkipped(log));
+      }
+    }
+    if (this.recentLogs) {
+      this.recentLogs = this.recentLogs.map((l) => {
+        if (l.closed || l.date >= today) return l;
+        if (!originals.has(l.date)) originals.set(l.date, l);
+        return this.cache.get(l.date) ?? asSkipped(l);
+      });
+    }
+    this.persistHomeCacheIfReady();
+    return [...originals.values()];
+  }
+
+  getSkipVersion(): number {
+    return this.skipVersion;
+  }
+
+  /** 여러 로그를 한 번에 반영 (영속화 1회). 낙관적 갱신 되돌리기용. */
+  putLogs(logs: DailyLog[]) {
+    if (logs.length === 0) return;
+    for (const log of logs) this.cache.set(log.date, log);
+    if (this.recentLogs) {
+      const byDate = new Map(logs.map((l) => [l.date, l]));
+      this.recentLogs = this.recentLogs.map((l) => byDate.get(l.date) ?? l);
+    }
+    this.persistHomeCacheIfReady();
+  }
+
   getFirstUnclosedLog(): DailyLog | null {
     if (!this.recentLogs) return null;
     return [...this.recentLogs]
@@ -200,10 +244,28 @@ class LogStore {
   runAutoCloseOnce<T>(fn: () => Promise<T>): Promise<T> | null {
     if (this.autoCloseFired) return null;
     this.autoCloseFired = true;
-    return fn().catch((err) => {
+    const p = fn().catch((err) => {
       this.autoCloseFired = false;
+      this.autoClosePromise = null;
       throw err;
     });
+    this.autoClosePromise = p;
+    return p;
+  }
+
+  /**
+   * 이번 세션의 밀린 로그 정리 결과 — 어느 탭이 실행했든 다른 탭도 받아 볼 수 있다.
+   * (예: 홈이 실행하고 결과가 오기 전에 입력 탭으로 옮긴 경우)
+   */
+  getAutoClosePromise<T>(): Promise<T> | null {
+    return this.autoClosePromise as Promise<T> | null;
+  }
+
+  /** "오랜만이에요, 밀린 날 건너뛸까요?" 는 세션당 한 번, 처음 받아 간 화면만 띄운다. */
+  claimWelcomePrompt(): boolean {
+    if (this.welcomePromptClaimed) return false;
+    this.welcomePromptClaimed = true;
+    return true;
   }
 
   /**
@@ -220,6 +282,8 @@ class LogStore {
     this.lowestWeightFetched = false;
     this.lastFetchTime = 0;
     this.autoCloseFired = false;
+    this.autoClosePromise = null;
+    this.welcomePromptClaimed = false;
   }
 
   /**

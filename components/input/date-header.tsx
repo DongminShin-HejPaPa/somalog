@@ -1,14 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/utils/date-utils";
 
 interface DateHeaderProps {
   date: string;
   day: number;
   isClosed: boolean;
+  /** 건너뛴 날 (closed 이지만 마감 아님) — "마감됨" 대신 "건너뜀" 표시 */
+  isSkipped?: boolean;
+  /** 오늘 이전의 밀린(미마감) 날 수 */
   pendingDays?: number;
+  /** 밀린 날 배너의 "모두 건너뛰기" */
+  onSkipPending?: () => void;
+  /** 오늘이 아닐 때 보이는 "오늘로" 이동 */
+  onToday?: () => void;
   canGoPrev: boolean;
   canGoNext: boolean;
   onPrev: () => void;
@@ -187,11 +195,17 @@ function CalendarPicker({
   );
 }
 
+/** 밀린 날 배너를 띄우는 최소 일수 — 하루짜리는 하단 "건너뛰기"로 충분하다 */
+export const PENDING_BANNER_MIN = 2;
+
 export function DateHeader({
   date,
   day,
   isClosed,
+  isSkipped = false,
   pendingDays,
+  onSkipPending,
+  onToday,
   canGoPrev,
   canGoNext,
   onPrev,
@@ -201,7 +215,9 @@ export function DateHeader({
 }: DateHeaderProps) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const dayLabel = Number.isFinite(day) && day > 0 ? `D+${day}` : null;
-  const todayStr = new Date().toISOString().slice(0, 10);
+  // KST 기준 오늘 — toISOString(UTC)은 오전 9시 전엔 어제가 돼 달력에서 오늘을 막았다.
+  const todayStr = formatDate(new Date());
+  const showToday = !!onToday && date !== todayStr;
 
   return (
     <div className="px-4 pt-4">
@@ -239,10 +255,34 @@ export function DateHeader({
               </span>
             )}
           </button>
-          {isClosed && (
-            <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">
-              마감됨
-            </span>
+          {(isClosed || showToday) && (
+            <div className="mt-1 flex items-center justify-center gap-1.5">
+              {isClosed &&
+                (isSkipped ? (
+                  <span
+                    data-testid="date-status-skipped"
+                    className="text-xs px-2 py-px rounded-full border border-dashed border-muted-foreground/40 text-muted-foreground"
+                  >
+                    건너뜀
+                  </span>
+                ) : (
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">
+                    마감됨
+                  </span>
+                ))}
+              {showToday && (
+                <button
+                  type="button"
+                  onClick={onToday}
+                  data-testid="date-today"
+                  aria-label="오늘로 이동"
+                  className="relative inline-flex items-center gap-0.5 h-5 pl-2 pr-1 rounded-full text-xs font-semibold text-navy bg-navy/[0.07] hover:bg-navy/[0.12] active:bg-navy/[0.16] transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']"
+                >
+                  오늘로
+                  <ChevronsRight className="w-3.5 h-3.5" strokeWidth={2.25} />
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -261,9 +301,25 @@ export function DateHeader({
         </button>
       </div>
 
-      {pendingDays !== undefined && pendingDays >= 3 && (
-        <div className="bg-coral-light border border-coral/30 rounded-lg px-3 py-2 text-xs text-coral font-medium text-center">
-          {pendingDays}일치 기록이 밀려 있어요
+      {pendingDays !== undefined && pendingDays >= PENDING_BANNER_MIN && (
+        <div
+          data-testid="pending-banner"
+          className={cn(
+            "flex items-center bg-coral-light border border-coral/30 rounded-lg text-xs text-coral font-medium",
+            onSkipPending ? "justify-between gap-2 pl-3 pr-1 py-1" : "justify-center px-3 py-2"
+          )}
+        >
+          <span>{pendingDays}일치 기록이 밀려 있어요</span>
+          {onSkipPending && (
+            <button
+              type="button"
+              onClick={onSkipPending}
+              data-testid="skip-pending-open"
+              className="shrink-0 px-2.5 py-1.5 rounded-md font-semibold hover:bg-coral/10 active:bg-coral/15 transition-colors"
+            >
+              모두 건너뛰기
+            </button>
+          )}
         </div>
       )}
 

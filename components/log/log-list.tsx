@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import type { DailyLog } from "@/lib/types";
 import { actionRegenerateDailySummary } from "@/app/actions/log-actions";
 import { useSettings } from "@/lib/contexts/settings-context";
+import { isSkippedLog } from "@/lib/utils/log-status";
 
 interface LogListProps {
   logs: DailyLog[];
@@ -170,6 +171,14 @@ export function LogList({
                       {!log.closed && (
                         <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
                       )}
+                      {isSkippedLog(log) && (
+                        <span
+                          data-testid="log-item-skipped"
+                          className="text-[11px] leading-none px-1.5 py-[3px] rounded-full border border-dashed border-muted-foreground/35 text-muted-foreground/80"
+                        >
+                          건너뜀
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
                       <span>{log.weight ? `${log.weight}kg` : ""}</span>
@@ -261,7 +270,7 @@ export function LogList({
                         </div>
                       )}
 
-                      {log.closed && (
+                      {log.closed && !isSkippedLog(log) && (
                         <RegenerateButton date={log.date} onRefresh={onRefresh} />
                       )}
                     </div>

@@ -214,6 +214,7 @@ page.getByTestId(TEST_IDS.CLOSE_BUTTON)
 - **경로 alias**: `@/` → 프로젝트 루트
 - **날짜 포맷**: `YYYY-MM-DD` 문자열 (ISO, 타임존 없음)
 - **에러 처리**: Server Action은 `null` 반환, 서비스 레이어는 예외 throw
+- **마감 vs 건너뜀**: `closed && daily_summary IS NULL` = 건너뜀(마감 아님, 대기 목록에서도 빠짐). 마감 집계(연속 기록·기록 일수·마감률)는 반드시 건너뜀을 제외한다 — `lib/utils/log-status.ts`, DB 쿼리는 `.eq("closed", true).not("daily_summary", "is", null)`
 
 ---
 

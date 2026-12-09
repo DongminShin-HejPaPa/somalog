@@ -10,18 +10,21 @@ import {
   actionUpsertDailyLog,
   actionCloseDailyLog,
   actionReopenDailyLog,
-  actionGetRecentDailyLogs,
-  actionCloseAllUnclosedExceptToday,
+  actionSkipPendingBeforeToday,
+  actionSkipDailyLog,
   actionClearDailyLogField,
 } from "@/app/actions/log-actions";
 import { actionParseFreText } from "@/app/actions/parse-actions";
-import { DateHeader } from "./date-header";
+import { DateHeader, PENDING_BANNER_MIN } from "./date-header";
 import { InputChipList } from "./input-chip-list";
 import { InputModal, type ItemKey } from "./input-modal";
 import { FeedbackArea } from "./feedback-area";
 import { FreeTextInput } from "./free-text-input";
+import type { SkipPrompt } from "./skip-pending-sheet";
 import type { DailyLog, DailyLogUpdate, ClearableField, GoalEvent } from "@/lib/types";
 import { milestoneToastMessage } from "@/lib/utils/milestone-toast";
+import { asSkipped, isSkippedLog, pendingPastLogs } from "@/lib/utils/log-status";
+import { isSkipPromptQuiet, rememberSkipPromptDeclined } from "@/lib/utils/skip-prompt";
 import { logStore } from "@/lib/stores/log-store";
 import { fetchDailyLog, fetchRecentLogs } from "@/lib/api/input-api";
 import { fetchAutoCloseOldLogs } from "@/lib/api/boot-api";
@@ -37,6 +40,12 @@ const GoalCeremony = dynamic(
   () => import("@/components/celebration/goal-ceremony"),
   { ssr: false }
 );
+
+// 밀린 날 건너뛰기 시트도 드물게 쓰여 지연 로드 — 띄울 가능성이 생길 때(배너 노출·제안 도착) 미리 받는다.
+const loadSkipSheet = () => import("./skip-pending-sheet");
+const SkipPendingSheet = dynamic(() => loadSkipSheet().then((m) => m.SkipPendingSheet), {
+  ssr: false,
+});
 
 function fmtShort(dateStr: string): string {
   const [, m, d] = dateStr.split("-");
@@ -99,11 +108,10 @@ export function InputContainer() {
   // currentLog 가 blankLog() 자리표시자인 날짜. 서버 로그로 교체되면 null.
   const [placeholderDate, setPlaceholderDate] = useState<string | null>(null);
   const [modalField, setModalField] = useState<ItemKey | null>(null);
-  const [pendingDays, setPendingDays] = useState(0);
   const [allLogs, setAllLogs] = useState<DailyLog[]>([]);
   const [minDate, setMinDate] = useState<string | null>(null);
   const [autoCloseToast, setAutoCloseToast] = useState<string | null>(null);
-  const [pendingOldClose, setPendingOldClose] = useState<{ from: string; to: string } | null>(null);
+  const [skipPrompt, setSkipPrompt] = useState<SkipPrompt | null>(null);
   const [goalEvent, setGoalEvent] = useState<GoalEvent | null>(null);
   const [goalToast, setGoalToast] = useState<string | null>(null);
 
@@ -131,6 +139,14 @@ export function InputContainer() {
   }, [currentDate]);
 
   const hasSavedRef = useRef(false);
+
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // 저장 순번 — 연속으로 입력할 때 먼저 보낸 저장의 응답이 나중에 도착해
   // 그 사이에 반영된 최신 값을 되돌리는 것을 막는다. (뒤늦은 응답은 버린다)
@@ -200,8 +216,6 @@ export function InputContainer() {
     const today = formatDate(new Date());
 
     const applyLogs = (logs: DailyLog[]) => {
-      const unclosed = logs.filter((l) => !l.closed);
-      setPendingDays(unclosed.length);
       setAllLogs(logs);
       const dietStart = settings.dietStartDate;
       const dates = logs.map((l) => l.date).sort();
@@ -212,22 +226,38 @@ export function InputContainer() {
       // Auto-close: deduplicated via logStore so only one container fires per session
       logStore.runAutoCloseOnce(() => fetchAutoCloseOldLogs())
         ?.then(async (result) => {
-          if (result.hadOldUnclosed && result.oldUnclosedRange) {
-            setPendingOldClose(result.oldUnclosedRange);
-          }
           const total = result.filledCount + result.closedCount;
+          const skipVersion = logStore.getSkipVersion();
           if (total > 0) {
-            if (!result.hadOldUnclosed) {
-              setAutoCloseToast(`한 달 넘게 지난 미마감 날짜 ${result.closedCount}일을 자동 마감했어요`);
+            if (result.closedCount > 0 && !result.hadOldUnclosed) {
+              setAutoCloseToast(`한 달 넘게 지난 밀린 날 ${result.closedCount}일은 건너뛰었어요`);
               setTimeout(() => setAutoCloseToast(null), 5000);
             }
             const { logs: updatedLogs } = await fetchRecentLogs(30);
+            // 그 사이 "모두 건너뛰기"를 했다면 이 조회는 건너뛰기 전 상태일 수 있다 → 버린다.
+            if (skipVersion !== logStore.getSkipVersion()) return;
             logStore.setRecentLogs(updatedLogs);
             applyLogs(updatedLogs);
             const newFirstUnclosed = logStore.getFirstUnclosedLog();
             const newTargetDate = newFirstUnclosed?.date ?? formatDate(new Date());
             await loadLog(newTargetDate);
           }
+        })
+        .catch(() => {});
+
+      // 오랜만에 들어왔으면 밀린 날을 건너뛸지 묻는다 — 정리를 어느 탭이 돌렸든 결과를 받아 본다.
+      logStore
+        .getAutoClosePromise<Awaited<ReturnType<typeof fetchAutoCloseOldLogs>>>()
+        ?.then((result) => {
+          if (!mountedRef.current || !result.hadOldUnclosed || !result.oldUnclosedRange) return;
+          if (isSkipPromptQuiet(userId, formatDate(new Date()))) return;
+          if (!logStore.claimWelcomePrompt()) return;
+          const range = result.oldUnclosedRange;
+          loadSkipSheet()
+            .then(() => {
+              if (mountedRef.current) setSkipPrompt({ ...range, reason: "welcome" });
+            })
+            .catch(() => {});
         })
         .catch(() => {});
 
@@ -281,19 +311,99 @@ export function InputContainer() {
   const canGoPrev = !!minDate && currentDate > minDate;
   const canGoNext = currentDate < today;
 
-  const handleConfirmOldClose = async () => {
-    setPendingOldClose(null);
-    const count = await actionCloseAllUnclosedExceptToday();
-    if (count > 0) {
-      setAutoCloseToast(`미마감 날짜 ${count}일을 빈 채로 마감했어요`);
-      setTimeout(() => setAutoCloseToast(null), 5000);
-      const updatedLogs = await actionGetRecentDailyLogs(30);
-      logStore.setRecentLogs(updatedLogs);
-      setAllLogs(updatedLogs);
-      const newFirstUnclosed = logStore.getFirstUnclosedLog();
-      const newTargetDate = newFirstUnclosed?.date ?? formatDate(new Date());
-      await loadLog(newTargetDate);
+  // 오늘 이전의 밀린(미마감) 날 — 배너 일수·"모두 건너뛰기" 범위
+  const pendingPast = useMemo(() => pendingPastLogs(allLogs, today), [allLogs, today]);
+  // 배너("모두 건너뛰기")가 보이면 시트 코드를 미리 받아 둔다 — 눌렀을 때 바로 뜨도록.
+  const hasPendingBanner = pendingPast.length >= PENDING_BANNER_MIN;
+  useEffect(() => {
+    if (hasPendingBanner) void loadSkipSheet().catch(() => {});
+  }, [hasPendingBanner]);
+
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNavMessage = (text: string, ms = 3000) => {
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    setCloseNavMessage(text);
+    navTimerRef.current = setTimeout(() => setCloseNavMessage(null), ms);
+  };
+
+  const flashSaveError = (text: string) => {
+    setSaveError(text);
+    setTimeout(() => setSaveError(null), 4000);
+  };
+
+  /** 다음에 채울 날 — 가장 오래된 밀린 날, 없으면 오늘 */
+  const nextTargetDate = (logs: DailyLog[]) => pendingPastLogs(logs, today)[0]?.date ?? today;
+
+  const openSkipPrompt = () => {
+    if (pendingPast.length === 0) return;
+    setSkipPrompt({
+      from: pendingPast[0].date,
+      to: pendingPast[pendingPast.length - 1].date,
+      count: pendingPast.length,
+      reason: "manual",
+    });
+  };
+
+  /**
+   * 밀린 날 모두 건너뛰기 — 화면·캐시를 먼저 바꾸고 오늘로 바로 이동한 뒤 서버에 반영한다.
+   * (AI 호출 없는 단일 UPDATE 라 실패는 드물다. 실패하면 되돌리고 알린다)
+   */
+  const handleSkipPending = async () => {
+    const agreed = skipPrompt?.count ?? 0;
+    setSkipPrompt(null);
+    saveSeqRef.current += 1; // 진행 중인 저장 응답이 건너뜀 상태를 덮지 않도록
+    const originals = logStore.skipPendingBefore(today);
+    // 시트에서 보여 준 일수가 기준 (환영 제안은 서버가 센 값이라 메모리 30일 창보다 정확)
+    const skippedCount = Math.max(
+      agreed,
+      new Set([...originals.map((l) => l.date), ...pendingPast.map((l) => l.date)]).size
+    );
+    setAllLogs((prev) => prev.map((l) => (!l.closed && l.date < today ? asSkipped(l) : l)));
+    if (currentLog && !currentLog.closed && currentLog.date < today) setCurrentLog(asSkipped(currentLog));
+    showNavMessage(`밀린 ${skippedCount}일을 건너뛰었어요 · 오늘부터 기록해요`, 3500);
+    void loadLog(today);
+
+    const count = await actionSkipPendingBeforeToday().catch(() => null);
+    if (count === null) {
+      logStore.putLogs(originals);
+      const restored = new Map(originals.map((l) => [l.date, l]));
+      setAllLogs((prev) => prev.map((l) => restored.get(l.date) ?? l));
+      flashSaveError("건너뛰지 못했어요. 잠시 후 다시 시도해주세요.");
+      return;
     }
+    fetchRecentLogs(30)
+      .then(({ logs }) => {
+        logStore.setRecentLogs(logs);
+        setAllLogs([...logs]);
+      })
+      .catch(() => {});
+  };
+
+  /** 지금 보는 지난 하루만 건너뛰고 다음 밀린 날(없으면 오늘)로 이동. AI 호출 없음. */
+  const handleSkipDay = async () => {
+    if (!currentLog || currentLog.closed || currentDate >= today || isClosing) return;
+    const original = currentLog;
+    const skipped = asSkipped(original);
+    saveSeqRef.current += 1;
+    setCurrentLog(skipped);
+    updateCache(skipped);
+    const nextLogs = allLogs.map((l) => (l.date === original.date ? skipped : l));
+    setAllLogs(nextLogs);
+    const target = nextTargetDate(nextLogs);
+    showNavMessage(
+      `${fmtShort(original.date)} 건너뜀 · ${target === today ? "오늘로 이동합니다" : `${fmtShort(target)} 로 이동합니다`}`
+    );
+    void loadLog(target);
+
+    const saved = await actionSkipDailyLog(original.date).catch(() => null);
+    if (!saved) {
+      updateCache(original);
+      setAllLogs((prev) => prev.map((l) => (l.date === original.date ? original : l)));
+      if (currentDateRef.current === original.date) setCurrentLog(original);
+      flashSaveError("건너뛰지 못했어요. 잠시 후 다시 시도해주세요.");
+      return;
+    }
+    updateCache(saved);
   };
 
   const handlePrev = async () => {
@@ -364,6 +474,8 @@ export function InputContainer() {
     if (updated) {
       setCurrentLog(updated);
       updateCache(updated);
+      // 건너뛴 날을 다시 열면 밀린 날로 돌아간다 — 배너 일수도 맞춘다.
+      setAllLogs((prev) => prev.map((l) => (l.date === updated.date ? updated : l)));
     }
   };
 
@@ -421,7 +533,6 @@ export function InputContainer() {
       // (Server Action 큐 + 인증·조회 순차 3단계) 다음 날로 넘어가지 않았다.
       // 서버와의 정합은 뒤에서 조용히 맞춘다 (화면의 날짜는 건드리지 않음).
       const applyRecent = (logs: DailyLog[]) => {
-        setPendingDays(logs.filter((l) => !l.closed).length);
         setAllLogs([...logs]); // logStore 내부 배열은 제자리 갱신되므로 복사해 넘긴다
         const dates = logs.map((l) => l.date).sort();
         if (dates.length > 0) setMinDate(dates[0]);
@@ -446,12 +557,10 @@ export function InputContainer() {
         .sort((a, b) => a.date.localeCompare(b.date));
       if (sortedUnclosed.length > 0) {
         const nextTarget = sortedUnclosed[0].date;
-        setCloseNavMessage(`${nextTarget.slice(5).replace("-", "/")} 로 이동합니다`);
-        setTimeout(() => setCloseNavMessage(null), 3000);
+        showNavMessage(`마감 완료 · ${fmtShort(nextTarget)} 로 이동합니다`);
         await loadLog(nextTarget);
       } else {
-        setCloseNavMessage("모든 날을 마감했습니다! 오늘 하루도 수고 많으셨어요 🎉");
-        setTimeout(() => setCloseNavMessage(null), 4000);
+        showNavMessage("마감 완료 · 모든 날을 마감했습니다! 오늘 하루도 수고 많으셨어요 🎉", 4000);
         await loadLog(today);
       }
     } catch {
@@ -551,7 +660,9 @@ export function InputContainer() {
           date={currentDate}
           day={getDayNumber(currentDate, settings.dietStartDate)}
           isClosed={false}
-          pendingDays={pendingDays}
+          pendingDays={pendingPast.length}
+          onSkipPending={openSkipPrompt}
+          onToday={() => loadLog(today)}
           canGoPrev={canGoPrev}
           canGoNext={canGoNext}
           onPrev={handlePrev}
@@ -595,41 +706,25 @@ export function InputContainer() {
         </div>
       )}
 
-      {pendingOldClose && (
-        <div className="fixed top-16 inset-x-0 z-50 flex justify-center px-4">
-          <div className="bg-foreground text-background text-sm font-medium px-4 py-3 rounded-2xl shadow-xl flex flex-col gap-2 max-w-sm w-full">
-            <div className="flex items-start gap-2">
-              <svg className="w-4 h-4 shrink-0 mt-0.5" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.5" />
-                <path d="M8 5v3.5M8 11v.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
-              <span>
-                오랜만에 접속 하셨네요! {fmtShort(pendingOldClose.from)} ~ {fmtShort(pendingOldClose.to)} 사이 마감하지 않은 날짜가 있어요. 빈 채로 마감할까요?
-              </span>
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setPendingOldClose(null)}
-                className="px-3 py-1 rounded-full text-xs bg-background/20 hover:bg-background/30 transition-colors"
-              >
-                취소
-              </button>
-              <button
-                onClick={handleConfirmOldClose}
-                className="px-3 py-1 rounded-full text-xs bg-background text-foreground hover:bg-background/90 transition-colors font-semibold"
-              >
-                마감하기
-              </button>
-            </div>
-          </div>
-        </div>
+      {skipPrompt && (
+        <SkipPendingSheet
+          prompt={skipPrompt}
+          onConfirm={handleSkipPending}
+          onCancel={() => {
+            if (skipPrompt.reason === "welcome") rememberSkipPromptDeclined(userId, formatDate(new Date()));
+            setSkipPrompt(null);
+          }}
+        />
       )}
 
       <DateHeader
         date={currentDate}
         day={day}
         isClosed={currentLog.closed}
-        pendingDays={pendingDays}
+        isSkipped={isSkippedLog(currentLog)}
+        pendingDays={pendingPast.length}
+        onSkipPending={openSkipPrompt}
+        onToday={() => loadLog(today)}
         canGoPrev={canGoPrev}
         canGoNext={canGoNext}
         onPrev={handlePrev}
@@ -663,7 +758,7 @@ export function InputContainer() {
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 16 16" fill="none">
               <path d="M3 8l3.5 3.5L13 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <span>마감 완료 · {closeNavMessage}</span>
+            <span>{closeNavMessage}</span>
           </div>
         </div>
       )}
@@ -684,28 +779,40 @@ export function InputContainer() {
             data-testid="reopen-button"
             className="flex-1 py-3 rounded-xl font-semibold text-sm min-h-[48px] border border-border text-muted-foreground hover:bg-secondary transition-colors"
           >
-            수정하기
+            {isSkippedLog(currentLog) ? "이날 기록하기" : "수정하기"}
           </button>
         ) : (
-          <button
-            onClick={handleClose}
-            disabled={isClosing}
-            data-testid="close-button"
-            className={cn(
-              "flex-1 py-3 rounded-xl font-semibold text-sm min-h-[48px] transition-colors flex items-center justify-center gap-2",
-              allCompleted
-                ? "bg-navy text-white hover:bg-navy/90 ring-2 ring-navy/30"
-                : "bg-navy text-white hover:bg-navy/90",
-              isClosing && "opacity-60"
+          <>
+            {currentDate < today && (
+              <button
+                onClick={handleSkipDay}
+                disabled={isClosing}
+                data-testid="skip-day-button"
+                className="shrink-0 px-5 py-3 rounded-xl font-semibold text-sm min-h-[48px] border border-border text-muted-foreground hover:bg-secondary active:bg-secondary transition-colors disabled:opacity-50"
+              >
+                건너뛰기
+              </button>
             )}
-          >
-            {isClosing ? (
-              <>
-                <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                마감 중...
-              </>
-            ) : "마감하기"}
-          </button>
+            <button
+              onClick={handleClose}
+              disabled={isClosing}
+              data-testid="close-button"
+              className={cn(
+                "flex-1 py-3 rounded-xl font-semibold text-sm min-h-[48px] transition-colors flex items-center justify-center gap-2",
+                allCompleted
+                  ? "bg-navy text-white hover:bg-navy/90 ring-2 ring-navy/30"
+                  : "bg-navy text-white hover:bg-navy/90",
+                isClosing && "opacity-60"
+              )}
+            >
+              {isClosing ? (
+                <>
+                  <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  마감 중...
+                </>
+              ) : "마감하기"}
+            </button>
+          </>
         )}
       </div>
 

@@ -43,7 +43,7 @@ export default async function AdminUserDetailPage({
         .gte("created_at", thisMonthStart),
       client
         .from("daily_logs")
-        .select("date, weight, closed")
+        .select("date, weight, closed, daily_summary")
         .eq("user_id", userId)
         .order("date", { ascending: false })
         .limit(60), // 최근 60일 (통계 + 최근 7일 목록)
@@ -64,6 +64,7 @@ export default async function AdminUserDetailPage({
     date: string;
     weight: number | null;
     closed: boolean;
+    daily_summary: string | null;
   }[];
 
   // AI 사용량 집계
@@ -79,7 +80,9 @@ export default async function AdminUserDetailPage({
 
   // 로그 통계
   const totalLogs = logs.length; // 최대 60일치
-  const closedLogs = logs.filter((l) => l.closed).length;
+  // 건너뛴 날(closed + 하루평가 없음)은 마감으로 세지 않는다 — lib/utils/log-status.ts
+  const isSkipped = (l: (typeof logs)[number]) => l.closed && l.daily_summary === null;
+  const closedLogs = logs.filter((l) => l.closed && !isSkipped(l)).length;
   const closeRate = totalLogs > 0 ? Math.round((closedLogs / totalLogs) * 100) : 0;
   const recentLogs = logs.slice(0, 7);
 
@@ -187,8 +190,8 @@ export default async function AdminUserDetailPage({
                 >
                   <span className="text-muted-foreground">{l.date}</span>
                   <span className="font-medium">{l.weight ? `${l.weight}kg` : "—"}</span>
-                  <span className={l.closed ? "text-emerald-600 font-semibold" : "text-muted-foreground/60"}>
-                    {l.closed ? "마감" : "미마감"}
+                  <span className={l.closed && !isSkipped(l) ? "text-emerald-600 font-semibold" : "text-muted-foreground/60"}>
+                    {isSkipped(l) ? "건너뜀" : l.closed ? "마감" : "미마감"}
                   </span>
                 </div>
               ))}

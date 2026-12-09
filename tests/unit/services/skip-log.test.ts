@@ -1,0 +1,148 @@
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(),
+}));
+vi.mock("@/lib/services/settings-service", () => ({
+  getSettings: vi.fn(),
+  getSettingsForUser: vi.fn(),
+}));
+vi.mock("@/lib/services/weekly-log-service", () => ({
+  upsertWeeklyLog: vi.fn(),
+}));
+
+import { vi, beforeEach, describe, it, expect } from "vitest";
+import { createClient } from "@/lib/supabase/server";
+import { getSettings } from "@/lib/services/settings-service";
+import { mockDailyLogRow, mockSettings, mockUser } from "@/tests/fixtures/mock-data";
+import { formatDate } from "@/lib/utils/date-utils";
+import {
+  skipDailyLog,
+  skipPendingBeforeToday,
+  fillMissingAndAutoClose,
+} from "@/lib/services/daily-log-service";
+
+type Result = { data: unknown; error: unknown };
+type Call = { method: string; args: unknown[] };
+
+/**
+ * 체이닝 쿼리 기록용 mock — from() 마다 호출을 기록하고, 첫 동작(select/update/upsert)에
+ * 맞는 결과를 돌려준다. 모든 메서드는 자신을 반환하고 await 하면 결과로 풀린다.
+ */
+function makeSupabase(results: { select?: Result; update?: Result; upsert?: Result }) {
+  const queries: Call[][] = [];
+  const from = vi.fn(() => {
+    const calls: Call[] = [];
+    queries.push(calls);
+    let kind: "select" | "update" | "upsert" | null = null;
+    const result = () => (kind && results[kind]) || { data: null, error: null };
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "update", "upsert", "eq", "neq", "lt", "lte", "gte", "not", "order", "limit"]) {
+      q[m] = (...args: unknown[]) => {
+        calls.push({ method: m, args });
+        if (!kind && (m === "select" || m === "update" || m === "upsert")) kind = m;
+        return q;
+      };
+    }
+    q.maybeSingle = () => Promise.resolve(result());
+    q.single = () => Promise.resolve(result());
+    q.then = (res: (r: Result) => unknown, rej?: (e: unknown) => unknown) =>
+      Promise.resolve(result()).then(res, rej);
+    return q;
+  });
+  const client = { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: mockUser } }) }, from };
+  vi.mocked(createClient).mockResolvedValue(client as never);
+  return { from, queries };
+}
+
+const daysAgo = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return formatDate(d);
+};
+const today = formatDate(new Date());
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getSettings).mockResolvedValue(mockSettings);
+});
+
+describe("skipDailyLog", () => {
+  it("지난 미마감일을 하루평가 없이 닫는다 (AI 호출 없음)", async () => {
+    const row = { ...mockDailyLogRow, date: daysAgo(3), closed: true, daily_summary: null, one_liner: null };
+    const { queries } = makeSupabase({ update: { data: row, error: null } });
+
+    const log = await skipDailyLog(daysAgo(3));
+
+    expect(log).toMatchObject({ date: daysAgo(3), closed: true, dailySummary: null });
+    const calls = queries[0];
+    expect(calls[0]).toEqual({
+      method: "update",
+      args: [{ closed: true, daily_summary: null, one_liner: null }],
+    });
+    // 이미 마감한 날은 건드리지 않는다
+    expect(calls).toContainEqual({ method: "eq", args: ["closed", false] });
+    expect(calls).toContainEqual({ method: "eq", args: ["date", daysAgo(3)] });
+  });
+
+  it("오늘·미래는 건너뛸 수 없다", async () => {
+    const { from } = makeSupabase({});
+    expect(await skipDailyLog(today)).toBeNull();
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("대상 행이 없으면(이미 마감 등) null", async () => {
+    makeSupabase({ update: { data: null, error: null } });
+    expect(await skipDailyLog(daysAgo(1))).toBeNull();
+  });
+});
+
+describe("skipPendingBeforeToday", () => {
+  it("오늘 이전 미마감만 건너뛰고 일수를 돌려준다", async () => {
+    const { queries } = makeSupabase({
+      update: { data: [{ date: daysAgo(2) }, { date: daysAgo(1) }], error: null },
+    });
+
+    expect(await skipPendingBeforeToday()).toBe(2);
+    const calls = queries[0];
+    expect(calls[0].args[0]).toEqual({ closed: true, daily_summary: null, one_liner: null });
+    expect(calls).toContainEqual({ method: "lt", args: ["date", today] });
+    expect(calls).toContainEqual({ method: "eq", args: ["closed", false] });
+  });
+
+  it("DB 오류는 throw — Server Action 이 null 로 바꿔 클라이언트가 되돌린다", async () => {
+    makeSupabase({ update: { data: null, error: { message: "boom" } } });
+    await expect(skipPendingBeforeToday()).rejects.toThrow("boom");
+  });
+});
+
+describe("fillMissingAndAutoClose — 건너뛰기 제안 트리거", () => {
+  const rows = (pending: number, closedBefore = 3) => [
+    // 빈틈 없이 이어진 기록 (빈틈은 채우기 단계가 미마감으로 메운다)
+    ...Array.from({ length: closedBefore }, (_, i) => ({ date: daysAgo(pending + closedBefore - i), closed: true })),
+    ...Array.from({ length: pending }, (_, i) => ({ date: daysAgo(pending - i), closed: false })),
+  ];
+
+  it("밀린 날이 7일 이상이면 범위·일수를 돌려준다 (빈 날을 이미 채운 뒤에도)", async () => {
+    makeSupabase({ select: { data: rows(8), error: null }, update: { data: [], error: null } });
+    const r = await fillMissingAndAutoClose();
+    expect(r.hadOldUnclosed).toBe(true);
+    expect(r.oldUnclosedRange).toEqual({ from: daysAgo(8), to: daysAgo(1), count: 8 });
+  });
+
+  it("6일 이하면 묻지 않는다", async () => {
+    makeSupabase({ select: { data: rows(6), error: null }, update: { data: [], error: null } });
+    const r = await fillMissingAndAutoClose();
+    expect(r.hadOldUnclosed).toBe(false);
+    expect(r.oldUnclosedRange).toBeNull();
+  });
+
+  it("30일 넘은 미마감은 건너뜀(하루평가 없이 닫기)으로 정리한다", async () => {
+    const { queries } = makeSupabase({
+      select: { data: rows(2), error: null },
+      update: { data: [{ date: daysAgo(40) }], error: null },
+    });
+    const r = await fillMissingAndAutoClose();
+    expect(r.closedCount).toBe(1);
+    const update = queries.find((q) => q[0]?.method === "update")!;
+    expect(update[0].args[0]).toEqual({ closed: true, daily_summary: null, one_liner: null });
+  });
+});

@@ -34,6 +34,9 @@ export const TEST_IDS = {
   DATE_PREV: "date-prev",
   DATE_NEXT: "date-next",
   DATE_DISPLAY: "date-display",
+  DATE_TODAY: "date-today",
+  DATE_STATUS_SKIPPED: "date-status-skipped",
+  PENDING_BANNER: "pending-banner",
 
   // ── Input Page: Chips ─────────────────────────────────
   CHIP_WEIGHT: "chip-weight",
@@ -48,6 +51,14 @@ export const TEST_IDS = {
 
   // ── Input Page: Buttons ───────────────────────────────
   CLOSE_BUTTON: "close-button",
+  REOPEN_BUTTON: "reopen-button",
+  SKIP_DAY_BUTTON: "skip-day-button",
+
+  // ── Input Page: 밀린 날 건너뛰기 ─────────────────────────
+  SKIP_PENDING_OPEN: "skip-pending-open",
+  SKIP_PENDING_SHEET: "skip-pending-sheet",
+  SKIP_PENDING_CONFIRM: "skip-pending-confirm",
+  SKIP_PENDING_CANCEL: "skip-pending-cancel",
   FREE_TEXT_INPUT: "free-text-input",
   FREE_TEXT_SUBMIT: "free-text-submit",
 
@@ -80,6 +91,7 @@ export const TEST_IDS = {
   // ── Log Page ──────────────────────────────────────────
   LOG_LIST: "log-list",
   LOG_ITEM: (date: string) => `log-item-${date}`,
+  LOG_ITEM_SKIPPED: "log-item-skipped",
 
   // ── Graph Page ────────────────────────────────────────
   GRAPH_WEIGHT_CHART: "graph-weight-chart",

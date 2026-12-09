@@ -59,7 +59,7 @@ function builder(table: string, op: string, payload?: unknown) {
   };
   const b: Record<string, unknown> = {};
   const chain = () => b;
-  for (const m of ["eq", "lt", "lte", "gte", "not", "like", "limit", "in"]) b[m] = chain;
+  for (const m of ["eq", "neq", "lt", "lte", "gte", "not", "like", "limit", "in"]) b[m] = chain;
   b.select = (c: string) => { cols = c; return b; };
   b.order = (c: string) => { orderCol = c; return b; };
   b.single = () => { mode = "single"; return b; };

@@ -26,7 +26,7 @@ import { milestoneToastMessage } from "@/lib/utils/milestone-toast";
 import { asSkipped, isSkippedLog, pendingPastLogs } from "@/lib/utils/log-status";
 import { isSkipPromptQuiet, rememberSkipPromptDeclined } from "@/lib/utils/skip-prompt";
 import { logStore } from "@/lib/stores/log-store";
-import { fetchDailyLog, fetchRecentLogs } from "@/lib/api/input-api";
+import { fetchDailyLog, fetchPreviousWeight, fetchRecentLogs } from "@/lib/api/input-api";
 import { fetchAutoCloseOldLogs } from "@/lib/api/boot-api";
 import {
   addPreset,
@@ -114,12 +114,29 @@ export function InputContainer() {
   const [goalEvent, setGoalEvent] = useState<GoalEvent | null>(null);
   const [goalToast, setGoalToast] = useState<string | null>(null);
 
-  const prevWeight = useMemo(() => {
+  // 직전 기록 체중 — 체중 입력의 기본값·변화량 기준. 가진 최근 30일 안에서 먼저 찾고,
+  // 거기 없으면(한 달 넘게 지난 날짜를 열었을 때) 서버에서 받는다. 그냥 두면 설정의 시작 체중으로 떨어진다.
+  const localPrevWeight = useMemo(() => {
     const before = allLogs
       .filter((l) => l.weight !== null && l.date < currentDate)
       .sort((a, b) => b.date.localeCompare(a.date));
     return before.length > 0 ? before[0].weight : null;
   }, [allLogs, currentDate]);
+  const [remotePrev, setRemotePrev] = useState<{ date: string; weight: number | null } | null>(null);
+  useEffect(() => {
+    if (localPrevWeight !== null || allLogs.length === 0) return;
+    let alive = true;
+    fetchPreviousWeight(currentDate)
+      .then((weight) => {
+        if (alive) setRemotePrev({ date: currentDate, weight });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [currentDate, localPrevWeight, allLogs.length]);
+  const prevWeight =
+    localPrevWeight ?? (remotePrev && remotePrev.date === currentDate ? remotePrev.weight : null);
 
   const [isSaving, setIsSaving] = useState(false);
   const [isClosing, setIsClosing] = useState(false);

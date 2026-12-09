@@ -182,6 +182,25 @@ export async function getRecentDailyLogs(count: number): Promise<DailyLog[]> {
   return enrichIntensiveDay(logs, settings.intensiveDayCriteria);
 }
 
+/** date 이전에 체중이 있는 가장 최근 날의 체중. 없으면 null. */
+export async function getPreviousWeight(date: string): Promise<number | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data } = await supabase
+    .from("daily_logs")
+    .select("weight")
+    .eq("user_id", user.id)
+    .lt("date", date)
+    .not("weight", "is", null)
+    .order("date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data?.weight as number | null | undefined) ?? null;
+}
+
 /** "무언가 입력한 날" 판정 칼럼 — 빈 날 채우기로 생긴 빈 행은 제외된다 */
 const INPUT_COLUMNS = [
   "weight",

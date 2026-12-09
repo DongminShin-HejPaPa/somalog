@@ -243,3 +243,20 @@ describe("getInputDates — 달력의 '입력한 날'", () => {
     expect(await getInputDates("2026-10-01")).toEqual([]);
   });
 });
+
+describe("getPreviousWeight — 체중 입력 기본값", () => {
+  it("date 이전 체중이 있는 가장 최근 날의 체중", async () => {
+    const { getPreviousWeight } = await import("@/lib/services/daily-log-service");
+    const { queries } = makeSupabase({ select: { data: { weight: 80.2 }, error: null } });
+    expect(await getPreviousWeight("2026-10-08")).toBe(80.2);
+    const q = queries[0];
+    expect(q).toContainEqual({ method: "lt", args: ["date", "2026-10-08"] });
+    expect(q).toContainEqual({ method: "not", args: ["weight", "is", null] });
+    expect(q).toContainEqual({ method: "order", args: ["date", { ascending: false }] });
+  });
+  it("없으면 null", async () => {
+    const { getPreviousWeight } = await import("@/lib/services/daily-log-service");
+    makeSupabase({ select: { data: null, error: null } });
+    expect(await getPreviousWeight("2026-10-08")).toBeNull();
+  });
+});

@@ -7,6 +7,7 @@ import {
   actionGetRecentDailyLogs,
   actionGetFirstUnclosedLog,
   actionGetInputDates,
+  actionGetPreviousWeight,
 } from "@/app/actions/log-actions";
 import { fetchJson, jsonPost } from "./fetch-json";
 
@@ -22,6 +23,15 @@ export async function fetchDailyLog(date: string, ensure: boolean): Promise<Dail
     jsonPost({ date, ensure })
   );
   return log;
+}
+
+/** date 이전 가장 최근 체중 (없으면 null). */
+export async function fetchPreviousWeight(date: string): Promise<number | null> {
+  const { weight } = await fetchJson<{ weight: number | null }>(
+    `/api/daily-log/prev-weight?date=${encodeURIComponent(date)}`,
+    async () => ({ weight: await actionGetPreviousWeight(date) })
+  );
+  return weight;
 }
 
 /** 달력 표시용: from ~ 오늘 사이 하나라도 입력한 날짜 목록. */

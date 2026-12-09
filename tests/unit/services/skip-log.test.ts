@@ -35,7 +35,7 @@ function makeSupabase(results: { select?: Result; update?: Result; upsert?: Resu
     let kind: "select" | "update" | "upsert" | null = null;
     const result = () => (kind && results[kind]) || { data: null, error: null };
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "update", "upsert", "eq", "neq", "is", "lt", "lte", "gte", "not", "order", "limit"]) {
+    for (const m of ["select", "update", "upsert", "eq", "neq", "is", "or", "in", "lt", "lte", "gte", "not", "order", "limit"]) {
       q[m] = (...args: unknown[]) => {
         calls.push({ method: m, args });
         if (!kind && (m === "select" || m === "update" || m === "upsert")) kind = m;
@@ -167,5 +167,14 @@ describe("contiguousSpanBefore", () => {
     const { contiguousSpanBefore } = await import("@/lib/services/daily-log-service");
     const dates = new Set(["2026-10-30", "2026-10-31", "2026-11-01"]);
     expect(contiguousSpanBefore("2026-11-02", dates)).toEqual({ from: "2026-10-30", to: "2026-11-01", count: 3 });
+  });
+});
+
+describe("getDailyLogsFiltered — 마감안한날", () => {
+  it("열린 날과 건너뛴 날(하루평가 없이 닫힘)을 함께 찾는다", async () => {
+    const { getDailyLogsFiltered } = await import("@/lib/services/daily-log-service");
+    const { queries } = makeSupabase({ select: { data: [], error: null } });
+    await getDailyLogsFiltered({ filter: "unclosed", limit: 30 });
+    expect(queries[0]).toContainEqual({ method: "or", args: ["closed.eq.false,daily_summary.is.null"] });
   });
 });

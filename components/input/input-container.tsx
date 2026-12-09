@@ -534,8 +534,11 @@ export function InputContainer() {
       // 서버와의 정합은 뒤에서 조용히 맞춘다 (화면의 날짜는 건드리지 않음).
       const applyRecent = (logs: DailyLog[]) => {
         setAllLogs([...logs]); // logStore 내부 배열은 제자리 갱신되므로 복사해 넘긴다
+        // minDate 는 다이어트 시작일 기준이다. 최근 30일 목록의 가장 오래된 날로 좁히면 마감 한 번에
+        // 그 이전 날짜로 못 가게 된다 (이전 날 이동·달력이 모두 minDate 를 따른다).
         const dates = logs.map((l) => l.date).sort();
-        if (dates.length > 0) setMinDate(dates[0]);
+        const start = settingsRef.current.dietStartDate;
+        setMinDate((prev) => start || prev || dates[0] || null);
       };
       let logs = logStore.getRecentLogs();
       if (!logs) {

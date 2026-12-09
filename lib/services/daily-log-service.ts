@@ -994,7 +994,8 @@ export async function getDailyLogsFiltered(opts: {
 
   switch (opts.filter) {
     case "unclosed":
-      q = q.eq("closed", false);
+      // 마감하지 않은 날 = 아직 열려 있거나(closed=false), 건너뛴 날(closed 이면서 하루평가 없음)
+      q = q.or("closed.eq.false,daily_summary.is.null");
       break;
     case "exercise":
       q = q.not("exercise", "is", null).neq("exercise", "N").neq("exercise", "SKIP");

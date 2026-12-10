@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/contexts/settings-context";
 import type { Settings, CustomFieldDef } from "@/lib/types";
 import Link from "next/link";
-import { LogOut, UserPen, ChevronRight, ChevronDown, Trash2, Trophy, Target, Bot, SlidersHorizontal, Plug } from "lucide-react";
+import { LogOut, UserPen, ChevronRight, ChevronDown, Trash2, Trophy, Target, Bot, SlidersHorizontal, Plug, Database, UserCog } from "lucide-react";
 import { serverResetAllData, serverLoadDemoData } from "@/app/actions/data-actions";
 import { actionDeleteCustomField } from "@/app/actions/settings-actions";
 import { DIET_PRESETS, computePresetMonths } from "@/lib/utils/diet-presets";
@@ -54,6 +54,60 @@ const intensiveCriteria = [
 ];
 
 /** 설정을 성격별로 묶는 접이식 카테고리 그룹 (색상 헤더 + 펼치기) */
+/** 설정 카테고리 머리 — 접기 그룹(CategoryGroup)과 이동 링크(CategoryLink)가 같은 모양을 쓴다 */
+function CategoryHeading({
+  title,
+  subtitle,
+  icon,
+  titleClass,
+  iconWrapClass,
+}: {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  titleClass: string;
+  iconWrapClass: string;
+}) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span className={cn("w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0", iconWrapClass)}>
+        {icon}
+      </span>
+      <span className="text-left">
+        <span className={cn("block text-sm font-bold", titleClass)}>{title}</span>
+        <span className="block text-[11px] text-muted-foreground">{subtitle}</span>
+      </span>
+    </span>
+  );
+}
+
+/** 별도 화면으로 들어가는 카테고리 (AI 비서 연결 등) — 접기 그룹과 같은 머리, 오른쪽 화살표 */
+function CategoryLink({
+  href,
+  headerClass,
+  ...heading
+}: {
+  href: string;
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  headerClass: string;
+  titleClass: string;
+  iconWrapClass: string;
+}) {
+  return (
+    <div className="border-b-[6px] border-secondary">
+      <Link
+        href={href}
+        className={cn("w-full flex items-center justify-between px-4 py-3.5 transition-colors", headerClass)}
+      >
+        <CategoryHeading {...heading} />
+        <ChevronRight className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+      </Link>
+    </div>
+  );
+}
+
 function CategoryGroup({
   title,
   subtitle,
@@ -83,15 +137,7 @@ function CategoryGroup({
         aria-expanded={open}
         className={cn("w-full flex items-center justify-between px-4 py-3.5 transition-colors", headerClass)}
       >
-        <span className="flex items-center gap-2.5">
-          <span className={cn("w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0", iconWrapClass)}>
-            {icon}
-          </span>
-          <span className="text-left">
-            <span className={cn("block text-sm font-bold", titleClass)}>{title}</span>
-            <span className="block text-[11px] text-muted-foreground">{subtitle}</span>
-          </span>
-        </span>
+        <CategoryHeading title={title} subtitle={subtitle} icon={icon} titleClass={titleClass} iconWrapClass={iconWrapClass} />
         <ChevronDown className={cn("w-5 h-5 text-muted-foreground transition-transform flex-shrink-0", open && "rotate-180")} />
       </button>
       {open && <div>{children}</div>}
@@ -337,11 +383,13 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
   const [latestWeight, setLatestWeight] = useState<number | null>(null);
   const [showNewChapter, setShowNewChapter] = useState(false);
 
-  // 카테고리 펼침 상태 — 기본은 "내 다이어트"만 열림. 딥링크 진입 시 해당 카테고리 자동 오픈.
+  // 카테고리 펼침 상태 — 기본은 모두 접힘(한눈에 6개 카테고리). 딥링크 진입 시 해당 카테고리 자동 오픈.
   const [openCats, setOpenCats] = useState<Record<string, boolean>>({
-    diet: true,
+    diet: false,
     ai: false,
     input: false,
+    data: false,
+    account: false,
   });
   const toggleCat = (k: string) => setOpenCats((s) => ({ ...s, [k]: !s[k] }));
 
@@ -576,21 +624,6 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
       >
         <span className="text-sm font-semibold">공지사항</span>
         <ChevronRight className="w-4 h-4 text-muted-foreground" />
-      </Link>
-
-      {/* AI 비서 연결 (API 키) — 키 목록은 들어갔을 때만 읽는다 */}
-      <Link
-        href="/settings/agent-api"
-        className="flex items-center justify-between px-4 py-4 border-b border-border hover:bg-secondary/50 active:bg-secondary transition-colors"
-      >
-        <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-          <Plug className="w-4 h-4 text-navy" />
-          AI 비서 연결
-        </span>
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-          기록 API
-          <ChevronRight className="w-4 h-4" />
-        </span>
       </Link>
 
       <CategoryGroup
@@ -1223,8 +1256,8 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
 
       </CategoryGroup>
 
-      {/* 저장 버튼 */}
-      <div className="px-4 py-4 border-b border-border">
+      {/* 저장 버튼 — 위 3개 카테고리(내 다이어트·AI 코치·입력 맞춤)의 값을 저장 */}
+      <div className="px-4 py-4 border-b-[6px] border-secondary">
         <button
           onClick={handleSave}
           data-testid="settings-save"
@@ -1240,10 +1273,17 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
       </div>
 
       {/* 데이터 관리 */}
-      <div className="px-4 py-4 space-y-3 pb-8">
-        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-          데이터 관리
-        </h3>
+      <CategoryGroup
+        title="데이터 관리"
+        subtitle="시작 도우미 · 데모 데이터 · 초기화"
+        icon={<Database className="w-4 h-4 text-amber-600" />}
+        open={openCats.data}
+        onToggle={() => toggleCat("data")}
+        headerClass="bg-amber-50 active:bg-amber-100"
+        titleClass="text-amber-700"
+        iconWrapClass="bg-amber-100"
+      >
+      <div className="px-4 py-4 space-y-3">
 
         {dialog === "idle" && (
           <>
@@ -1347,11 +1387,31 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
         )}
       </div>
 
+      </CategoryGroup>
+
+      {/* AI 비서 연결 (API 키) — 키 목록은 들어갔을 때만 읽는다 */}
+      <CategoryLink
+        href="/settings/agent-api"
+        title="AI 비서 연결"
+        subtitle="ChatGPT·Claude 같은 내 AI 비서로 기록 · API 키"
+        icon={<Plug className="w-4 h-4 text-sky-600" />}
+        headerClass="bg-sky-50 active:bg-sky-100"
+        titleClass="text-sky-700"
+        iconWrapClass="bg-sky-100"
+      />
+
       {/* 계정 */}
-      <div className="px-4 py-4 space-y-3 pb-24">
-        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-          계정
-        </h3>
+      <CategoryGroup
+        title="계정"
+        subtitle="개인정보 변경 · 로그아웃 · 계정 삭제"
+        icon={<UserCog className="w-4 h-4 text-slate-600" />}
+        open={openCats.account}
+        onToggle={() => toggleCat("account")}
+        headerClass="bg-slate-50 active:bg-slate-100"
+        titleClass="text-slate-700"
+        iconWrapClass="bg-slate-200/70"
+      >
+      <div className="px-4 py-4 space-y-3">
 
         <button
           type="button"
@@ -1466,16 +1526,18 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
           </div>
         )}
 
-        {/* 하단 링크 */}
-        <div className="flex justify-center gap-4 pt-2 pb-2">
-          <Link href="/terms" className="text-xs text-muted-foreground underline underline-offset-2">
-            이용약관
-          </Link>
-          <span className="text-xs text-muted-foreground">·</span>
-          <Link href="/privacy" className="text-xs text-muted-foreground underline underline-offset-2">
-            개인정보처리방침
-          </Link>
-        </div>
+      </div>
+      </CategoryGroup>
+
+      {/* 하단 링크 — 카테고리를 접어도 늘 보이게 */}
+      <div className="flex justify-center gap-4 pt-5 pb-24">
+        <Link href="/terms" className="text-xs text-muted-foreground underline underline-offset-2">
+          이용약관
+        </Link>
+        <span className="text-xs text-muted-foreground">·</span>
+        <Link href="/privacy" className="text-xs text-muted-foreground underline underline-offset-2">
+          개인정보처리방침
+        </Link>
       </div>
 
       {/* 개인정보 변경 다이얼로그 */}

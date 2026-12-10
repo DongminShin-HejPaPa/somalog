@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth/admin-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import {
   BillingCharts,
   type MonthlyBillingRow,
@@ -19,20 +20,6 @@ export default async function AdminBillingPage() {
   const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
   const twelveMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 11, 1).toISOString();
 
-  // 병렬 데이터 fetch
-  const [allTimeRes, thisMonthRes] = await Promise.all([
-    // 최근 12개월 데이터 (월별 집계용)
-    client
-      .from("ai_usage_logs")
-      .select("user_id, call_type, input_tokens, output_tokens, cost_usd, created_at")
-      .gte("created_at", twelveMonthsAgo),
-    // 이번 달 데이터
-    client
-      .from("ai_usage_logs")
-      .select("user_id, call_type, input_tokens, output_tokens, cost_usd, created_at")
-      .gte("created_at", thisMonthStart),
-  ]);
-
   type LogRow = {
     user_id: string;
     call_type: string;
@@ -42,8 +29,19 @@ export default async function AdminBillingPage() {
     created_at: string;
   };
 
-  const allLogs = (allTimeRes.data ?? []) as LogRow[];
-  const thisMonthLogs = (thisMonthRes.data ?? []) as LogRow[];
+  // 최근 12개월을 1,000행씩 끝까지 읽는다 (PostgREST 가 한 번에 1,000행에서 자른다).
+  // 이번 달 데이터는 따로 받지 않고 여기서 거른다.
+  const allLogs = await fetchAllRows<LogRow>((from, to) =>
+    client
+      .from("ai_usage_logs")
+      .select("user_id, call_type, input_tokens, output_tokens, cost_usd, created_at")
+      .gte("created_at", twelveMonthsAgo)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
+  const monthStartMs = Date.parse(thisMonthStart);
+  const thisMonthLogs = allLogs.filter((r) => Date.parse(r.created_at) >= monthStartMs);
 
   // ── 전체 누적 집계 ──────────────────────────────────────────────
   const totalAllTime = allLogs.reduce(

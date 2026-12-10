@@ -83,12 +83,14 @@ test.describe("Cross-tab 일관성 (J10)", () => {
     const settings = new SettingsPage(page);
 
     await settings.goto();
+    await settings.openCategory("내 다이어트");
     await expect(page.getByTestId("settings-target-weight")).toHaveValue("70", { timeout: 10_000 });
 
     // 다른 탭 방문 후 복귀
     await page.goto("/input");
     await page.goto("/home");
     await settings.goto();
+    await settings.openCategory("내 다이어트");
 
     // 설정값 유지 확인
     await expect(page.getByTestId("settings-target-weight")).toHaveValue("70", { timeout: 10_000 });

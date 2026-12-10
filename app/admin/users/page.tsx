@@ -21,17 +21,23 @@ export default async function AdminUsersPage() {
   const client = createAdminClient();
 
   // 병렬 fetch
-  const [authRes, profilesRes, logCountsRes] = await Promise.all([
+  const [authRes, profilesRes] = await Promise.all([
     client.auth.admin.listUsers({ perPage: 1000 }),
     client.from("user_profiles").select("user_id, role, is_active, last_seen_at"),
-    client.from("daily_logs").select("user_id"),
   ]);
 
-  // 로그 수: user_id → count in-memory
+  // 로그 수: 사람마다 정확한 개수를 나란히 센다 (행을 받지 않음).
+  // 예전엔 daily_logs 의 user_id 를 전부 받아 셌는데, PostgREST 가 1,000행에서 잘라 숫자가 틀렸다.
+  const authUsers = authRes.data?.users ?? [];
+  const counts = await Promise.all(
+    authUsers.map((u) =>
+      client.from("daily_logs").select("*", { count: "exact", head: true }).eq("user_id", u.id)
+    )
+  );
   const logCountMap: Record<string, number> = {};
-  for (const row of (logCountsRes.data ?? []) as { user_id: string }[]) {
-    logCountMap[row.user_id] = (logCountMap[row.user_id] ?? 0) + 1;
-  }
+  authUsers.forEach((u, i) => {
+    logCountMap[u.id] = counts[i].count ?? 0;
+  });
 
   // 프로필 맵
   const profileMap: Record<string, { role: "admin" | "user"; is_active: boolean; last_seen_at: string | null }> = {};
@@ -43,7 +49,7 @@ export default async function AdminUsersPage() {
     };
   }
 
-  const users: UserRow[] = (authRes.data?.users ?? []).map((u) => ({
+  const users: UserRow[] = authUsers.map((u) => ({
     id: u.id,
     email: u.email ?? "",
     name: (u.user_metadata?.full_name as string) ?? "",

@@ -3,17 +3,16 @@
 import { requireAdmin } from "@/lib/auth/admin-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
+import { toUserRole, type UserRole } from "@/lib/auth/plan";
 
 // ─── 역할 변경 ────────────────────────────────────────────────────────────
-export async function actionAdminUpdateRole(
-  userId: string,
-  role: "admin" | "user"
-) {
+// 요금제(역할): user(일반) · premium(Pro) · admin(관리자)
+export async function actionAdminUpdateRole(userId: string, role: UserRole) {
   await requireAdmin();
   const client = createAdminClient();
   const { error } = await client
     .from("user_profiles")
-    .update({ role })
+    .update({ role: toUserRole(role) })
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
   revalidatePath("/admin/users");
@@ -84,4 +83,14 @@ export async function actionAdminUpdateMemo(userId: string, memo: string) {
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
   revalidatePath(`/admin/users/${userId}`);
+}
+
+// ─── AI 비서 API 키 지우기 ───────────────────────────────────────────────
+// 지운 순간부터 그 키로 오는 /api/v1 요청은 모두 401
+export async function actionAdminDeleteApiToken(tokenId: string) {
+  await requireAdmin();
+  const client = createAdminClient();
+  const { error } = await client.from("api_tokens").delete().eq("id", tokenId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin/api-keys");
 }

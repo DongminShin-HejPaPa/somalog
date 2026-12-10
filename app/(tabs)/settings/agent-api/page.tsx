@@ -21,6 +21,7 @@ async function AgentApiView() {
       initialItems={tokens.items}
       loadError={tokens.error ?? null}
       origin={`${proto}://${host}`}
+      canCreate={tokens.canCreate}
     />
   );
 }

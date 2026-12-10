@@ -1,5 +1,7 @@
 "use client";
 
+import { ROLE_LABEL, type UserRole } from "@/lib/auth/plan";
+
 import { useState, useTransition, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -75,37 +77,44 @@ function ResetLinkButton({ email }: { email: string }) {
   );
 }
 
-// 역할 변경 버튼
-function RoleButton({ userId, role }: { userId: string; role: "admin" | "user" }) {
+// 요금제(역할) 선택 — 일반 · Pro · 관리자
+const ROLE_STYLE: Record<UserRole, string> = {
+  admin: "bg-rose-100 text-rose-700",
+  premium: "bg-violet-100 text-violet-700",
+  user: "bg-secondary text-muted-foreground",
+};
+
+function RoleSelect({ userId, role }: { userId: string; role: UserRole }) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
-  function toggle() {
+  function change(next: UserRole) {
+    if (next === role) return;
+    if (next === "admin" && !confirm("관리자로 바꾸면 관리자 페이지에 들어올 수 있어요. 바꿀까요?")) return;
     startTransition(async () => {
-      await actionAdminUpdateRole(userId, role === "admin" ? "user" : "admin");
+      await actionAdminUpdateRole(userId, next);
       router.refresh();
     });
   }
 
   return (
-    <button
-      onClick={toggle}
+    <select
+      value={role}
       disabled={isPending}
-      title={role === "admin" ? "user로 변경" : "admin으로 변경"}
+      onChange={(e) => change(e.target.value as UserRole)}
+      aria-label="요금제"
       className={cn(
-        "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors",
-        role === "admin"
-          ? "bg-rose-100 text-rose-700 hover:bg-rose-200"
-          : "bg-secondary text-muted-foreground hover:bg-secondary/80",
+        "appearance-none cursor-pointer px-2 py-0.5 rounded-full text-[10px] font-bold text-center border-0 focus:outline-none focus:ring-2 focus:ring-navy/20",
+        ROLE_STYLE[role],
         isPending && "opacity-50 cursor-not-allowed"
       )}
     >
-      {role === "admin" ? (
-        <><ShieldCheck className="w-3 h-3" />admin</>
-      ) : (
-        <><User className="w-3 h-3" />user</>
-      )}
-    </button>
+      {(["user", "premium", "admin"] as const).map((r) => (
+        <option key={r} value={r}>
+          {ROLE_LABEL[r]}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -214,7 +223,7 @@ const PAGE_SIZE = 20;
 
 export function UsersTable({ users }: { users: UserRow[] }) {
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "user">("all");
+  const [roleFilter, setRoleFilter] = useState<"all" | UserRole>("all");
   const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({
     key: "createdAt",
@@ -281,7 +290,7 @@ export function UsersTable({ users }: { users: UserRow[] }) {
           />
         </div>
         <div className="flex gap-1.5">
-          {(["all", "admin", "user"] as const).map((r) => (
+          {(["all", "user", "premium", "admin"] as const).map((r) => (
             <button
               key={r}
               onClick={() => { setRoleFilter(r); setPage(1); }}
@@ -292,7 +301,7 @@ export function UsersTable({ users }: { users: UserRow[] }) {
                   : "bg-secondary text-muted-foreground hover:bg-secondary/80"
               )}
             >
-              {r === "all" ? "전체" : r}
+              {r === "all" ? "전체" : ROLE_LABEL[r]}
             </button>
           ))}
         </div>
@@ -366,7 +375,7 @@ export function UsersTable({ users }: { users: UserRow[] }) {
                       <p className="text-xs text-muted-foreground truncate max-w-[180px]">{u.email}</p>
                     </td>
                     <td className="px-3 py-3 text-center">
-                      <RoleButton userId={u.id} role={u.role} />
+                      <RoleSelect userId={u.id} role={u.role} />
                     </td>
                     <td className="px-3 py-3 text-center">
                       {u.isActive ? (

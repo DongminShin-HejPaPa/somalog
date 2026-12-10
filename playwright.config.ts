@@ -45,8 +45,9 @@ export default defineConfig({
       dependencies: ["setup"],
     },
   ],
+  // CI(GitHub Actions)는 미리 빌드한 프로덕션 서버로 — 실제 배포와 같은 코드 경로, 화면 컴파일 대기 없음
   webServer: {
-    command: "pnpm dev",
+    command: process.env.CI ? "pnpm start" : "pnpm dev",
     url: "http://localhost:3000",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

@@ -52,14 +52,20 @@ test.describe("Register", () => {
     await register.agreeRequired();
     await register.submitButton.click();
 
-    // 한글 에러 메시지 확인 (영문 Supabase 에러 미노출)
-    await expect(register.errorMessage).toBeVisible({ timeout: 10_000 });
-    await expect(register.errorMessage).not.toContainText("User already registered");
+    // 이메일 인증이 켜져 있으면 Supabase 는 가입 여부를 숨기려고 성공처럼 답한다 → 안내 화면.
+    // 어느 쪽이든 영문 Supabase 메시지는 보이지 않아야 한다.
+    await expect(page).toHaveURL(/\/register(\/check-email)?/, { timeout: 15_000 });
+    await expect(page.getByText("User already registered")).toHaveCount(0);
   });
 
   // J1-05: 회원가입 성공 → 인증 메일 안내 화면
   test("신규 회원가입 성공 → 인증 메일 안내 화면", async ({ page }) => {
-    const newEmail = `e2e-new-${Date.now()}@example.com`;
+    // 실제 인증 메일이 나간다 — 받을 수 있는 메일함(E2E_SIGNUP_INBOX, 예: somalog.help@gmail.com)이
+    // 있을 때만 돈다. 없는 주소로 보내면 반송이 쌓여 발신 평판이 떨어진다.
+    const inbox = process.env.E2E_SIGNUP_INBOX;
+    test.skip(!inbox, "E2E_SIGNUP_INBOX 가 없어 실제 가입 메일 테스트를 건너뜀");
+    const [local, domain] = inbox!.split("@");
+    const newEmail = `${local}+e2e${Date.now()}@${domain}`;
 
     const register = new RegisterPage(page);
     await register.goto();

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Megaphone, Users, DollarSign } from "lucide-react";
+import { LayoutDashboard, Megaphone, Users, DollarSign, KeyRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -10,6 +10,7 @@ const navItems = [
   { href: "/admin/notices", label: "공지사항 관리", shortLabel: "공지사항", icon: Megaphone, exact: false },
   { href: "/admin/users", label: "유저 관리", shortLabel: "유저", icon: Users, exact: false },
   { href: "/admin/billing", label: "API 비용 관리", shortLabel: "비용", icon: DollarSign, exact: false },
+  { href: "/admin/api-keys", label: "AI 비서 키 관리", shortLabel: "API 키", icon: KeyRound, exact: false },
 ];
 
 function useActiveHref() {

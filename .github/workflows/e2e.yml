@@ -1,0 +1,78 @@
+# E2E (Playwright) — 프로덕션 빌드를 띄워 실제 Supabase 에 붙여 돌린다.
+#
+# 매 실행마다 일회용 테스트 계정(e2e-ci-<run>@example.com, 무작위 비밀번호)을 서비스 롤로 만들고
+# 끝나면 지운다 (e2e/global-setup.ts · global-teardown.ts). 테스트는 그 계정의 기록만 만들고 지운다.
+# 인증 메일은 보내지 않는다 (계정은 관리자 API 로 '인증 완료' 상태로 만든다).
+#
+# 필요한 저장소 Secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_SERVICE_ROLE_KEY                       — Supabase → Project Settings → API Keys 의 secret(service_role) 키
+#   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY    — 같은 화면의 publishable(anon) 키 (공개 값이지만 한곳에서 관리)
+# AI(OpenRouter) 키는 넣지 않는다 — 코치 피드백은 규칙 기반 문구로 대신해 비용이 들지 않는다.
+#
+# 실행: GitHub → Actions → E2E → Run workflow (또는 gh api 로 workflow_dispatch)
+
+name: E2E
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: "true"
+      NEXT_PUBLIC_SUPABASE_URL: https://jmbkgbftyxknirrusewk.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secrets 확인
+        run: |
+          missing=""
+          [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] || missing="$missing SUPABASE_SERVICE_ROLE_KEY"
+          [ -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY" ] || missing="$missing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY"
+          if [ -n "$missing" ]; then echo "::error::저장소 Secrets 가 없습니다:$missing"; exit 1; fi
+
+      - name: 일회용 테스트 계정
+        run: |
+          echo "TEST_USER_EMAIL=e2e-ci-${{ github.run_id }}-${{ github.run_attempt }}@example.com" >> "$GITHUB_ENV"
+          pw="E2e-$(openssl rand -hex 12)"
+          echo "::add-mask::$pw"
+          echo "TEST_USER_PASSWORD=$pw" >> "$GITHUB_ENV"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Playwright 브라우저
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: 프로덕션 빌드
+        run: pnpm build
+
+      - name: E2E
+        run: pnpm test:e2e --trace off
+
+      - name: 실패 리포트 보관
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

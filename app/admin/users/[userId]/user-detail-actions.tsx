@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { ROLE_LABEL, type UserRole } from "@/lib/auth/plan";
 import { ShieldCheck, User, Ban, CheckCircle2, KeyRound, Copy, Check, Save } from "lucide-react";
 import {
   actionAdminUpdateRole,
@@ -14,7 +15,7 @@ import {
 interface Props {
   userId: string;
   email: string;
-  currentRole: "admin" | "user";
+  currentRole: UserRole;
   isActive: boolean;
   memo: string;
 }
@@ -23,8 +24,8 @@ export function UserDetailActions({ userId, email, currentRole, isActive, memo }
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  // 역할 변경
-  const [roleConfirm, setRoleConfirm] = useState(false);
+  // 요금제(역할) 변경 — 바꿀 값을 고르면 확인 버튼이 나온다
+  const [roleTarget, setRoleTarget] = useState<UserRole | null>(null);
 
   // 비활성화
   const [activeConfirm, setActiveConfirm] = useState(false);
@@ -39,9 +40,10 @@ export function UserDetailActions({ userId, email, currentRole, isActive, memo }
   const [memoSaved, setMemoSaved] = useState(false);
 
   function handleRoleChange() {
+    if (!roleTarget) return;
     startTransition(async () => {
-      await actionAdminUpdateRole(userId, currentRole === "admin" ? "user" : "admin");
-      setRoleConfirm(false);
+      await actionAdminUpdateRole(userId, roleTarget);
+      setRoleTarget(null);
       router.refresh();
     });
   }
@@ -83,31 +85,53 @@ export function UserDetailActions({ userId, email, currentRole, isActive, memo }
         <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-4">관리 액션</h2>
         <div className="space-y-3">
 
-          {/* 역할 변경 */}
-          <div className="flex items-center justify-between py-2 border-b border-border">
-            <div>
-              <p className="text-sm font-medium">역할 변경</p>
-              <p className="text-xs text-muted-foreground">현재: <span className="font-semibold">{currentRole}</span></p>
+          {/* 요금제(역할) 변경 */}
+          <div className="py-2 border-b border-border space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium">요금제</p>
+                <p className="text-xs text-muted-foreground">
+                  Pro 이상은 AI 비서 연결(API 키)을 쓸 수 있어요
+                </p>
+              </div>
+              <div className="flex rounded-lg border border-border overflow-hidden" role="radiogroup" aria-label="요금제">
+                {(["user", "premium", "admin"] as const).map((r) => {
+                  const selected = (roleTarget ?? currentRole) === r;
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={isPending}
+                      onClick={() => setRoleTarget(r === currentRole ? null : r)}
+                      className={cn(
+                        "px-3 py-1.5 text-xs font-semibold transition-colors border-l border-border first:border-l-0",
+                        selected ? "bg-navy text-white" : "hover:bg-secondary text-muted-foreground"
+                      )}
+                    >
+                      {ROLE_LABEL[r]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            {roleConfirm ? (
-              <div className="flex gap-2">
+            {roleTarget && (
+              <div className="flex items-center justify-end gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {ROLE_LABEL[currentRole]} → <span className="font-semibold text-foreground">{ROLE_LABEL[roleTarget]}</span>
+                </span>
                 <button
                   onClick={handleRoleChange}
                   disabled={isPending}
                   className="px-3 py-1.5 text-xs bg-navy text-white rounded-lg font-semibold disabled:opacity-50"
                 >
-                  {isPending ? "변경 중..." : `${currentRole === "admin" ? "user" : "admin"}으로 변경`}
+                  {isPending ? "변경 중..." : "변경"}
                 </button>
-                <button onClick={() => setRoleConfirm(false)} className="px-3 py-1.5 text-xs border border-border rounded-lg">취소</button>
+                <button onClick={() => setRoleTarget(null)} className="px-3 py-1.5 text-xs border border-border rounded-lg">
+                  취소
+                </button>
               </div>
-            ) : (
-              <button
-                onClick={() => setRoleConfirm(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-border rounded-lg hover:bg-secondary transition-colors"
-              >
-                {currentRole === "admin" ? <User className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />}
-                {currentRole === "admin" ? "user로 변경" : "admin으로 변경"}
-              </button>
             )}
           </div>
 

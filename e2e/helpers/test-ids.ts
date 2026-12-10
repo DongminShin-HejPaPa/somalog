@@ -104,4 +104,9 @@ export const TEST_IDS = {
   SETTINGS_RESET: "settings-reset",
   SETTINGS_DEMO: "settings-demo",
   SETTINGS_LOGOUT: "settings-logout",
+
+  // ── AI 비서 연결 (설정 > AI 비서 연결) ──
+  AGENT_API_NAME: "agent-api-name",
+  AGENT_API_CREATE: "agent-api-create",
+  AGENT_API_PLAN_DIALOG: "agent-api-plan-dialog",
 } as const;

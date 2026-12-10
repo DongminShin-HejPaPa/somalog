@@ -13,7 +13,7 @@ Supabase 기본 메일 서버는 **조직(팀) 멤버 주소로만** 메일을 �
 
 ### 가장 빠른 방법: 문의용 Gmail 을 하나 만들어 SMTP 로 같이 쓰기 (도메인 불필요)
 
-1. 새 Gmail 계정 생성 (예: `somalog.help@gmail.com`) — 개인정보처리방침의 문의처로도 쓴다
+1. 문의용 Gmail `somalog.help@gmail.com` 을 SMTP 발송 주소로도 쓴다
 2. 그 계정에서 **2단계 인증** 켜기 → https://myaccount.google.com/apppasswords 에서 **앱 비밀번호** 만들기 (16자리)
 3. Supabase 대시보드 → **Authentication → Emails → SMTP Settings** → Enable custom SMTP
    | 항목 | 값 |
@@ -25,7 +25,7 @@ Supabase 기본 메일 서버는 **조직(팀) 멤버 주소로만** 메일을 �
    | Username | 새 Gmail 주소 |
    | Password | 2에서 만든 앱 비밀번호 |
 4. **Authentication → Rate Limits** → "Rate limit for sending emails" 를 `30` (시간당) 정도로
-5. 문의 주소를 코드에도 반영: `lib/site.ts` 의 `CONTACT_EMAIL` 한 줄 (Claude 에게 주소만 알려 주면 됨)
+5. 문의 주소는 코드에 반영 완료 — `lib/site.ts` 의 `CONTACT_EMAIL` = `somalog.help@gmail.com` (소개·약관·방침에 표시)
 
 > 도메인이 있다면 Resend(무료 월 3,000통)도 좋다. 이때 개인정보처리방침 5번 표에 Resend 를 한 줄 추가할 것.
 

@@ -42,3 +42,23 @@ export function completedBragMilestones(startDate: string, today: string): numbe
   }
   return k;
 }
+
+/** 월간 자랑 팝업이 어디까지 보였는지 — components/brag/monthly-brag-popup.tsx 와 같은 키 */
+export const BRAG_STORAGE_PREFIX = "somalog_brag_v1:";
+
+/**
+ * 오늘까지의 마일스톤을 "이미 봄" 으로 기록한다.
+ * 데모 데이터는 3개월 전에 시작한 것으로 들어가서, 불러오자마자 "3개월 차, 자랑해볼까요?" 가 떴다.
+ * 본인이 쌓은 기록이 아니니 지난 마일스톤은 건너뛰고, 앞으로 새로 닿는 달부터 띄운다.
+ */
+export function markBragMilestonesSeen(userId: string | null, startDate: string, today: string): void {
+  if (typeof window === "undefined" || !startDate) return;
+  try {
+    localStorage.setItem(
+      BRAG_STORAGE_PREFIX + (userId ?? "anon"),
+      JSON.stringify({ startDate, milestone: completedBragMilestones(startDate, today) })
+    );
+  } catch {
+    // 저장 실패 — 팝업이 한 번 뜰 뿐
+  }
+}

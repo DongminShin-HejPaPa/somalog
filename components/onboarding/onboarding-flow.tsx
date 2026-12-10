@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/contexts/settings-context";
 import type { Settings } from "@/lib/types";
 import { serverLoadDemoData } from "@/app/actions/data-actions";
+import { markBragMilestonesSeen } from "@/lib/utils/brag-schedule";
+import { formatDate } from "@/lib/utils/date-utils";
 import { DIET_PRESETS, calcAllPresetMonths, computePresetMonths } from "@/lib/utils/diet-presets";
 import { computeRecommendedWater } from "@/lib/utils/compute-daily";
 
@@ -42,7 +44,7 @@ const steps: StepConfig[] = [
 
 export function OnboardingFlow() {
   const router = useRouter();
-  const { initializeSettings } = useSettings();
+  const { initializeSettings, userId } = useSettings();
 
   const [currentStep, setCurrentStep] = useState(0);
 
@@ -183,7 +185,9 @@ export function OnboardingFlow() {
     if (isDemoLoading) return;
     setIsDemoLoading(true);
     try {
-      await serverLoadDemoData();
+      const demo = await serverLoadDemoData();
+      // 데모의 지난 달(3개월 차 등)은 내 성과가 아니다 — 자랑 팝업을 띄우지 않는다
+      markBragMilestonesSeen(userId, demo.dietStartDate, formatDate(new Date()));
       router.push("/home");
     } finally {
       setIsDemoLoading(false);

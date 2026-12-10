@@ -6,9 +6,7 @@ import { Sparkles, Share2, PartyPopper, TrendingDown } from "lucide-react";
 import { useSettings } from "@/lib/contexts/settings-context";
 import { logStore } from "@/lib/stores/log-store";
 import { formatDate } from "@/lib/utils/date-utils";
-import { completedBragMilestones } from "@/lib/utils/brag-schedule";
-
-const STORAGE_PREFIX = "somalog_brag_v1:";
+import { completedBragMilestones, BRAG_STORAGE_PREFIX as STORAGE_PREFIX } from "@/lib/utils/brag-schedule";
 function storageKey(userId: string | null) {
   return STORAGE_PREFIX + (userId ?? "anon");
 }

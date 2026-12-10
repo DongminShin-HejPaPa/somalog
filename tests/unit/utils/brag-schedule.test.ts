@@ -36,3 +36,17 @@ describe("completedBragMilestones", () => {
     expect(completedBragMilestones("", "2024-04-04")).toBe(0);
   });
 });
+
+describe("markBragMilestonesSeen — 데모 데이터의 지난 달은 자랑 팝업 대상이 아니다", () => {
+  it("오늘까지 닿은 마일스톤을 본 것으로 기록한다", async () => {
+    const { markBragMilestonesSeen, completedBragMilestones, BRAG_STORAGE_PREFIX } = await import("@/lib/utils/brag-schedule");
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", { setItem: (k: string, v: string) => store.set(k, v), getItem: (k: string) => store.get(k) ?? null });
+    markBragMilestonesSeen("u1", "2026-09-03", "2026-12-10");
+    const saved = JSON.parse(store.get(BRAG_STORAGE_PREFIX + "u1")!);
+    expect(saved).toEqual({ startDate: "2026-09-03", milestone: completedBragMilestones("2026-09-03", "2026-12-10") });
+    expect(saved.milestone).toBe(3);
+    vi.unstubAllGlobals();
+  });
+});

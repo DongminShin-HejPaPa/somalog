@@ -15,6 +15,8 @@ import { AccountInfoDialog } from "./account-info-dialog";
 import { actionGetRecentDailyLogs } from "@/app/actions/log-actions";
 import { logStore } from "@/lib/stores/log-store";
 import { wipeLocalUserData } from "@/lib/utils/local-data";
+import { markBragMilestonesSeen } from "@/lib/utils/brag-schedule";
+import { formatDate } from "@/lib/utils/date-utils";
 import { computeRecommendedWater } from "@/lib/utils/compute-daily";
 import {
   MAX_PRESETS_PER_FIELD,
@@ -352,7 +354,7 @@ function ExtraItemList({
 }
 
 export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
-  const { settings, updateSettings, syncSettings, resetAllSettings, loadDemoSettings, isLoaded } = useSettings();
+  const { settings, updateSettings, syncSettings, resetAllSettings, loadDemoSettings, isLoaded, userId } = useSettings();
   const [form, setForm] = useState<Settings>(settings);
   const [saved, setSaved] = useState(false);
   const [dialog, setDialog] = useState<DialogState>("idle");
@@ -572,6 +574,8 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
   const handleDemoConfirm = () => {
     startTransition(async () => {
       const demo = await serverLoadDemoData();
+      // 데모의 지난 달(3개월 차 등)은 내 성과가 아니다 — 자랑 팝업을 띄우지 않는다
+      markBragMilestonesSeen(userId, demo.dietStartDate, formatDate(new Date()));
       loadDemoSettings(demo);
       setForm({ ...demo });
       setDialog("idle");

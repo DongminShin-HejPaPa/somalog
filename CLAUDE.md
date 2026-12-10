@@ -54,9 +54,14 @@ app/actions/
 └── data-actions.ts          # serverResetAllData, serverLoadDemoData
 ```
 
+### 요금제 (`lib/auth/plan.ts`)
+
+`user_profiles.role`: `user`(일반) · `premium`(화면 이름 **Pro**) · `admin`(관리자). Pro 이상만 쓰는 기능은 `canCreateApiKey` 처럼
+같은 파일에 판정 함수를 두고 **서버 액션에서 다시 확인**한다 (화면에서만 막지 않는다). 요금제는 관리자 → 유저 관리에서 바꾼다.
+
 ### AI 비서용 API (`/api/v1`)
 
-외부 AI 비서가 API 키(`slk_...`)로 하루 기록을 CRUD·마감한다. 쿠키 세션이 없어 서비스 롤로 다루므로
+외부 AI 비서가 API 키(`slk_...`, 만들기는 Pro 이상 · 관리자 → AI 비서 키 관리에서 전체 조회·삭제)로 하루 기록을 CRUD·마감한다. 쿠키 세션이 없어 서비스 롤로 다루므로
 **모든 쿼리에 `user_id` 를 직접 건다.** 저장·마감은 앱과 같은 `upsertDailyLogWith` / `closeDailyLogWith` 를 거친다.
 자세한 내용: `docs/agent-api.md` (코드: `lib/agent-api/`, `app/api/v1/`)
 
@@ -102,7 +107,13 @@ tests/
 
 ## E2E 테스트 (Playwright)
 
-### 사전 준비
+### 실행 환경
+
+- **GitHub Actions** `.github/workflows/e2e.yml` (수동 실행) — 저장소 Secrets 두 개(`SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY`)로
+  프로덕션 빌드를 띄워 실행. 실행마다 일회용 계정을 만들고 지운다. 자세한 내용: `docs/e2e.md`
+- Claude 클라우드 세션에서는 service_role 키를 두지 않는다 — `gh api -X POST repos/{owner}/{repo}/actions/workflows/e2e.yml/dispatches -f ref=main` 로 돌리고 결과를 읽는다.
+
+### 사전 준비 (로컬)
 
 `.env.test.local.example`을 복사하고 값을 채운다:
 

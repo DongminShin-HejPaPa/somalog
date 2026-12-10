@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth/admin-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { UsersTable } from "./users-table";
+import { toUserRole, type UserRole } from "@/lib/auth/plan";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export interface UserRow {
   createdAt: string;
   lastSignInAt: string | null;
   lastSeenAt: string | null;
-  role: "admin" | "user";
+  role: UserRole;
   isActive: boolean;
   logCount: number;
 }
@@ -40,10 +41,10 @@ export default async function AdminUsersPage() {
   });
 
   // 프로필 맵
-  const profileMap: Record<string, { role: "admin" | "user"; is_active: boolean; last_seen_at: string | null }> = {};
+  const profileMap: Record<string, { role: UserRole; is_active: boolean; last_seen_at: string | null }> = {};
   for (const p of (profilesRes.data ?? []) as any[]) {
     profileMap[p.user_id] = {
-      role: p.role ?? "user",
+      role: toUserRole(p.role),
       is_active: p.is_active ?? true,
       last_seen_at: p.last_seen_at ?? null,
     };

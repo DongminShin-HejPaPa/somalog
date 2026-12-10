@@ -10,6 +10,8 @@
 import { getAuthUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateApiToken, hashApiToken, tokenHint } from "@/lib/agent-api/token";
+import { canCreateApiKey, PLAN_REQUIRED_MESSAGE } from "@/lib/auth/plan";
+import type { DbClient } from "@/lib/supabase/types";
 
 export interface ApiTokenItem {
   id: string;
@@ -38,35 +40,48 @@ function isMissingTable(error: { code?: string } | null): boolean {
   return error?.code === "42P01" || error?.code === "PGRST205";
 }
 
-/** 내 키 목록 (최근 것부터). 원문은 어디에도 없다 — 끝 4글자만 */
-export async function listApiTokensAction(): Promise<{ items: ApiTokenItem[]; error?: string }> {
+/** 요금제 확인 — 키 만들기는 Pro 이상(관리자 포함). 조회 실패는 막는 쪽으로 */
+async function canCreateFor(admin: DbClient, userId: string): Promise<boolean> {
+  const { data } = await admin.from("user_profiles").select("role").eq("user_id", userId).maybeSingle();
+  return canCreateApiKey(data?.role);
+}
+
+/** 내 키 목록 (최근 것부터) + 새 키를 만들 수 있는 요금제인지. 원문은 어디에도 없다 — 끝 4글자만 */
+export async function listApiTokensAction(): Promise<{ items: ApiTokenItem[]; canCreate: boolean; error?: string }> {
   const user = await getAuthUser();
-  if (!user) return { items: [], error: "로그인이 필요해요." };
+  if (!user) return { items: [], canCreate: false, error: "로그인이 필요해요." };
 
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("api_tokens")
-    .select("id, name, token_hint, created_at, last_used_at")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false });
+  const [{ data, error }, canCreate] = await Promise.all([
+    admin
+      .from("api_tokens")
+      .select("id, name, token_hint, created_at, last_used_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+    canCreateFor(admin, user.id),
+  ]);
 
   if (error) {
     console.error("[api-token] 목록 실패", error);
-    return { items: [], error: isMissingTable(error) ? NOT_READY : TRY_AGAIN };
+    return { items: [], canCreate, error: isMissingTable(error) ? NOT_READY : TRY_AGAIN };
   }
-  return { items: (data ?? []).map((r) => toItem(r as TokenRow)) };
+  return { items: (data ?? []).map((r) => toItem(r as TokenRow)), canCreate };
 }
 
 /** 새 키. 원문(token)은 이 응답에서 한 번만 나간다 */
 export async function createApiTokenAction(
   rawName: string
-): Promise<{ token?: string; item?: ApiTokenItem; error?: string }> {
+): Promise<{ token?: string; item?: ApiTokenItem; error?: string; planRequired?: boolean }> {
   const user = await getAuthUser();
   if (!user) return { error: "로그인이 필요해요." };
 
   const name = (rawName ?? "").trim().slice(0, NAME_MAX) || DEFAULT_NAME;
 
   const admin = createAdminClient();
+  // 화면에서도 막지만, 서버 액션은 누구나 부를 수 있으므로 여기서 다시 확인한다
+  if (!(await canCreateFor(admin, user.id))) {
+    return { error: PLAN_REQUIRED_MESSAGE, planRequired: true };
+  }
   const { count, error: countError } = await admin
     .from("api_tokens")
     .select("id", { count: "exact", head: true })

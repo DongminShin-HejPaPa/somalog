@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { ROLE_LABEL, toUserRole } from "@/lib/auth/plan";
 import { ChevronLeft } from "lucide-react";
 import { UserDetailActions } from "./user-detail-actions";
 
@@ -101,7 +102,7 @@ export default async function AdminUserDetailPage({
 
   const name = (user.user_metadata?.full_name as string) || "—";
   const isActive = (profile?.is_active as boolean) ?? true;
-  const role = (profile?.role as "admin" | "user") ?? "user";
+  const role = toUserRole(profile?.role);
   const memo = (profile?.memo as string) ?? "";
 
   return (
@@ -124,10 +125,12 @@ export default async function AdminUserDetailPage({
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                 role === "admin"
                   ? "bg-rose-100 text-rose-700"
-                  : "bg-secondary text-muted-foreground"
+                  : role === "premium"
+                    ? "bg-violet-100 text-violet-700"
+                    : "bg-secondary text-muted-foreground"
               }`}
             >
-              {role}
+              {ROLE_LABEL[role]}
             </span>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${

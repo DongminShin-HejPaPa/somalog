@@ -8,6 +8,7 @@ import {
   type ApiTokenItem,
 } from "@/app/actions/api-token-actions";
 import { cn } from "@/lib/utils";
+import { PLAN_REQUIRED_MESSAGE } from "@/lib/auth/plan";
 
 function dateLabel(iso: string): string {
   const d = new Date(iso);
@@ -63,14 +64,58 @@ function useCopy() {
   return { copied, failed, copy };
 }
 
+/** 요금제 안내 — Pro 미만 계정이 키를 만들려 할 때 */
+function PlanRequiredDialog({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-6"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="plan-required-title"
+        aria-describedby="plan-required-desc"
+        data-testid="agent-api-plan-dialog"
+        className="w-full max-w-[320px] rounded-2xl bg-white p-5 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p id="plan-required-title" className="text-[15px] font-bold">
+          Pro 요금제 기능이에요
+        </p>
+        <p id="plan-required-desc" className="mt-2 text-sm leading-relaxed text-muted-foreground break-keep">
+          {PLAN_REQUIRED_MESSAGE}
+        </p>
+        <button
+          type="button"
+          autoFocus
+          onClick={onClose}
+          className="mt-5 h-11 w-full rounded-xl bg-navy text-sm font-semibold text-white active:scale-[0.98] transition"
+        >
+          확인
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function AgentApiManager({
   initialItems,
   loadError,
   origin,
+  canCreate,
 }: {
   initialItems: ApiTokenItem[];
   loadError: string | null;
   origin: string;
+  /** 키를 만들 수 있는 요금제(Pro 이상)인지 — 아니면 만들기를 누를 때 안내만 띄운다 */
+  canCreate: boolean;
 }) {
   const [items, setItems] = useState(initialItems);
   const [name, setName] = useState("");
@@ -78,16 +123,25 @@ export function AgentApiManager({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const { copied, failed, copy } = useCopy();
+  const [planDialog, setPlanDialog] = useState(false);
 
   const create = () => {
     if (pending) return;
     setError(null);
+    if (!canCreate) {
+      setPlanDialog(true);
+      return;
+    }
     startTransition(async () => {
       let res: Awaited<ReturnType<typeof createApiTokenAction>>;
       try {
         res = await createApiTokenAction(name);
       } catch {
         res = {};
+      }
+      if (res.planRequired) {
+        setPlanDialog(true);
+        return;
       }
       if (!res.token || !res.item) {
         setError(res.error ?? "키를 만들지 못했어요. 잠시 후 다시 시도해 주세요.");
@@ -121,6 +175,7 @@ export function AgentApiManager({
 
   return (
     <div className="px-4 mt-1 space-y-5">
+      {planDialog && <PlanRequiredDialog onClose={() => setPlanDialog(false)} />}
       <p className="text-[13px] text-muted-foreground leading-relaxed">
         ChatGPT·Claude 같은 내 AI 비서에게 키를 건네면, 대화로 하루 기록을 남기고 고칠 수 있어요.
         비서가 남긴 기록도 앱에서 입력한 것과 똑같이 코치 피드백과 그래프에 반영돼요.
@@ -190,6 +245,7 @@ export function AgentApiManager({
         >
           <input
             id="agent-key-name"
+            data-testid="agent-api-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={40}
@@ -201,6 +257,7 @@ export function AgentApiManager({
           <button
             type="submit"
             disabled={pending}
+            data-testid="agent-api-create"
             className="shrink-0 h-11 px-4 rounded-xl bg-navy text-white text-sm font-semibold flex items-center gap-1 hover:bg-navy/90 active:scale-95 transition disabled:opacity-50"
           >
             {pending ? (

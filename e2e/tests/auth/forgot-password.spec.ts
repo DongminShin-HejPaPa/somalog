@@ -25,7 +25,7 @@ test.describe("Forgot Password", () => {
     await page.getByRole("button", { name: "재설정 링크 발송" }).click();
 
     // 로딩 → 성공 메시지
-    await expect(page.getByText("재설정 링크를 이메일로 발송했어요")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/재설정 링크를 이메일로 보냈어요/)).toBeVisible({ timeout: 15_000 });
     // 로그인으로 돌아가기 버튼 표시 (footer에도 같은 링크가 있으므로 first() 사용)
     await expect(page.getByRole("link", { name: "로그인으로 돌아가기" }).first()).toBeVisible();
   });
@@ -36,7 +36,7 @@ test.describe("Forgot Password", () => {
     await page.goto("/forgot-password");
     await page.getByPlaceholder("email@example.com").fill(uniqueEmail);
     await page.getByRole("button", { name: "재설정 링크 발송" }).click();
-    await expect(page.getByText("재설정 링크를 이메일로 발송했어요")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/재설정 링크를 이메일로 보냈어요/)).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("link", { name: "로그인으로 돌아가기" }).first().click();
     await expect(page).toHaveURL("/login");

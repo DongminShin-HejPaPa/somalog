@@ -8,15 +8,18 @@ test.describe("Settings", () => {
     void withSeededData;
   });
 
-  // J5-01: 설정 페이지 기본 표시 — 카테고리 헤더 + 저장/로그아웃
+  // J5-01: 설정 페이지 기본 표시 — 6개 카테고리(기본 접힘) + 저장
   test("설정 페이지 — 카테고리 헤더가 표시됨", async ({ page }) => {
     const settings = new SettingsPage(page);
     await settings.goto();
 
-    await expect(page.getByRole("button", { name: /내 다이어트/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /AI 코치/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /입력 맞춤/ })).toBeVisible();
+    for (const name of [/내 다이어트/, /AI 코치/, /입력 맞춤/, /데이터 관리/, /계정/]) {
+      await expect(page.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+    }
+    await expect(page.getByRole("link", { name: /AI 비서 연결/ })).toBeVisible();
     await expect(settings.saveButton).toBeVisible();
+
+    await settings.openCategory("계정");
     await expect(settings.logoutButton).toBeVisible();
   });
 
@@ -25,7 +28,8 @@ test.describe("Settings", () => {
     const settings = new SettingsPage(page);
     await settings.goto();
 
-    // '내 다이어트' 카테고리는 기본 펼침 → 목표 체중 노출
+    // 카테고리는 기본 접힘 → '내 다이어트' 펼치기
+    await settings.openCategory("내 다이어트");
     await expect(page.getByTestId("settings-target-weight")).toHaveValue("70", { timeout: 10_000 });
 
     await page.getByTestId("settings-target-weight").fill("65");
@@ -38,6 +42,7 @@ test.describe("Settings", () => {
 
     // 페이지 새로고침 후 DB에 반영됐는지 확인
     await page.reload();
+    await settings.openCategory("내 다이어트");
     await expect(page.getByTestId("settings-target-weight")).toHaveValue("65", { timeout: 10_000 });
   });
 
@@ -47,7 +52,7 @@ test.describe("Settings", () => {
     await settings.goto();
 
     // '나의 루틴'은 'AI 코치' 카테고리 안 → 카테고리 펼치기
-    await page.getByRole("button", { name: /AI 코치/ }).click();
+    await settings.openCategory("AI 코치");
 
     // 루틴 추가 버튼 클릭 (있는 경우, 정확한 텍스트로 선택)
     const addButton = page.getByRole("button", { name: /\+ 루틴 추가/ });
@@ -66,6 +71,7 @@ test.describe("Settings", () => {
   test("로그아웃 버튼 클릭 → 확인 UI 표시", async ({ page }) => {
     const settings = new SettingsPage(page);
     await settings.goto();
+    await settings.openCategory("계정");
 
     await settings.logoutButton.click();
 
@@ -76,6 +82,7 @@ test.describe("Settings", () => {
   test("로그아웃 취소 → 설정 페이지 유지", async ({ page }) => {
     const settings = new SettingsPage(page);
     await settings.goto();
+    await settings.openCategory("계정");
 
     await settings.logoutButton.click();
     await page.getByText("취소").click();
@@ -88,6 +95,7 @@ test.describe("Settings", () => {
   test("로그아웃 확인 → /login으로 이동", async ({ page }) => {
     const settings = new SettingsPage(page);
     await settings.goto();
+    await settings.openCategory("계정");
 
     await settings.logoutButton.click();
     await page.getByText("로그아웃 하시겠어요?").waitFor();

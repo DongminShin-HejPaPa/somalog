@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import {
   DashboardCharts,
   type WeeklyActiveData,
@@ -60,16 +61,26 @@ export default async function AdminDashboardPage() {
       .from("user_profiles")
       .select("last_seen_at")
       .gte("last_seen_at", sevenDaysAgo),
-    // 최근 6개월 AI 비용
-    adminClient
-      .from("ai_usage_logs")
-      .select("cost_usd, created_at")
-      .gte("created_at", sixMonthsAgo),
+    // 최근 6개월 AI 비용 — 1,000행씩 끝까지 (PostgREST 가 한 번에 1,000행에서 자른다)
+    fetchAllRows((from, to) =>
+      adminClient
+        .from("ai_usage_logs")
+        .select("cost_usd, created_at")
+        .gte("created_at", sixMonthsAgo)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ).then((data) => ({ data })),
     // 이번 달 AI 사용 (상위 사용자 + 호출 수)
-    adminClient
-      .from("ai_usage_logs")
-      .select("user_id, cost_usd")
-      .gte("created_at", thisMonthStart),
+    fetchAllRows((from, to) =>
+      adminClient
+        .from("ai_usage_logs")
+        .select("user_id, cost_usd")
+        .gte("created_at", thisMonthStart)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ).then((data) => ({ data })),
   ]);
 
   // ── 기본 지표 ─────────────────────────────────────────────────────────

@@ -74,6 +74,7 @@ test.describe("Graph", () => {
 
     // 설정에서 목표 체중 변경 후 다시 그래프 확인 (목표선 갱신)
     await settings.goto();
+    await settings.openCategory("내 다이어트");
     // 목표 체중 필드가 있으면 변경 후 저장
     const targetWeightInput = page.getByLabel(/목표 체중/).or(page.locator('input[name="targetWeight"]'));
     if (await targetWeightInput.isVisible()) {

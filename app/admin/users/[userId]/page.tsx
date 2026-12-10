@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { ChevronLeft } from "lucide-react";
 import { UserDetailActions } from "./user-detail-actions";
 
@@ -36,11 +37,16 @@ export default async function AdminUserDetailPage({
       client.auth.admin.getUserById(userId),
       client.from("user_profiles").select("*").eq("user_id", userId).single(),
       client.from("settings").select("*").eq("user_id", userId).single(),
-      client
-        .from("ai_usage_logs")
-        .select("call_type, input_tokens, output_tokens, cost_usd, created_at")
-        .eq("user_id", userId)
-        .gte("created_at", thisMonthStart),
+      fetchAllRows((from, to) =>
+        client
+          .from("ai_usage_logs")
+          .select("call_type, input_tokens, output_tokens, cost_usd, created_at")
+          .eq("user_id", userId)
+          .gte("created_at", thisMonthStart)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+      ).then((data) => ({ data })),
       client
         .from("daily_logs")
         .select("date, weight, closed, daily_summary")

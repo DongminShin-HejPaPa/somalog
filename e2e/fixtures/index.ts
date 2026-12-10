@@ -7,6 +7,7 @@
 import { mergeTests, mergeExpects } from "@playwright/test";
 import { test as authTest, expect as authExpect } from "./auth.fixture";
 import { test as seededTest, expect as seededExpect } from "./seeded.fixture";
+import { test as popupTest } from "./popup.fixture";
 
-export const test = mergeTests(authTest, seededTest);
+export const test = mergeTests(authTest, seededTest, popupTest);
 export const expect = mergeExpects(authExpect, seededExpect);

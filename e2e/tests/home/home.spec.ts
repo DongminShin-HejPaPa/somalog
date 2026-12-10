@@ -2,6 +2,7 @@ import { test, expect } from "../../fixtures";
 import { HomePage } from "../../pages/home.page";
 import { InputPage } from "../../pages/input.page";
 import { getUserIdByEmail, clearUserData, seedSettings, seedDailyLogs } from "../../helpers/supabase-admin";
+import { kstDate } from "../../helpers/dates";
 
 test.use({ storageState: "e2e/.auth/user.json" });
 
@@ -25,8 +26,8 @@ test.describe("Home", () => {
   // J7-04: 코치 한마디 영역 표시 (oneLiner 있을 때)
   test("홈 탭에 코치 한마디 영역이 표시됨 (oneLiner 있을 때)", async ({ page }) => {
     const email = process.env.TEST_USER_EMAIL!;
-    const today = new Date().toISOString().split("T")[0];
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+    const today = kstDate();
+    const yesterday = kstDate(-1);
 
     const userId = await getUserIdByEmail(email);
     await clearUserData(userId);
@@ -37,6 +38,8 @@ test.describe("Home", () => {
         date: yesterday,
         day: 1,
         closed: true,
+        // 하루평가가 없으면 '건너뛴 날'이라 홈에 나오지 않는다 (CLAUDE.md 마감 vs 건너뜀)
+        daily_summary: "체중 기록과 식단 모두 챙긴 하루였어. 내일도 이 흐름 그대로 가자.",
         one_liner: "좋은 하루였어! 내일도 파이팅!",
       },
     ]);

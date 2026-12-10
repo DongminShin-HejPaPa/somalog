@@ -1,7 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { DbClient } from "@/lib/supabase/types";
 import type { WeeklyLog } from "@/lib/types";
-import { mockWeeklyLog } from "@/lib/mock-data-new";
 
 function rowToWeeklyLog(row: Record<string, unknown>): WeeklyLog {
   return {
@@ -112,7 +111,9 @@ export async function resetWeeklyLogs(): Promise<void> {
   await supabase.from("weekly_logs").delete().eq("user_id", user.id);
 }
 
-export async function loadMockWeeklyLogs(): Promise<void> {
+/** 데모 주간 기록 저장 — 날짜를 오늘에 맞춘 값(buildDemoData)을 받는다 */
+export async function loadMockWeeklyLogs(logs: WeeklyLog[]): Promise<void> {
+  if (logs.length === 0) return;
   const supabase = await createClient();
   const {
     data: { user },
@@ -120,9 +121,7 @@ export async function loadMockWeeklyLogs(): Promise<void> {
 
   if (!user) return;
 
-  const row = weeklyLogToRow(mockWeeklyLog, user.id);
-
   await supabase
     .from("weekly_logs")
-    .upsert(row, { onConflict: "user_id,week_start" });
+    .upsert(logs.map((l) => weeklyLogToRow(l, user.id)), { onConflict: "user_id,week_start" });
 }

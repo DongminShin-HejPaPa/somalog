@@ -33,8 +33,11 @@ export const ENTRY_DATE_KEY = "somalog_entry_date";
 /** 입력 완료(마감)된 KST 날짜 (YYYY-MM-DD). */
 export const INPUT_DONE_KEY = "somalog_input_done_date";
 
-/** 진입 판정이 개입하는 경로 — 그 외 경로(입력/기록/그래프/설정 등)는 손대지 않는다. */
-export const ENTRY_PATHS = ["/", "/home"] as const;
+/**
+ * 진입 판정이 개입하는 경로 — 그 외 경로(입력/기록/그래프/설정 등)는 손대지 않는다.
+ * "/" 는 비로그인 소개 페이지다 (로그인 상태면 미들웨어가 /home 으로 보낸다).
+ */
+export const ENTRY_PATHS = ["/home"] as const;
 
 export interface EntryRouteInput {
   /** 현재 문서 경로 */

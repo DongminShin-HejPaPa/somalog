@@ -49,10 +49,27 @@ function writeBuildIdFile(buildId: string): void {
   writeFileSync(file, body);
 }
 
+/**
+ * 모든 응답에 붙는 보안 헤더 (응답 크기·속도 영향 없음).
+ * - 다른 사이트가 앱을 iframe 으로 감싸 클릭을 가로채지 못하게 (X-Frame-Options + frame-ancestors)
+ * - MIME 추측 금지, 바깥으로 나가는 Referer 는 출처만
+ * - 쓰지 않는 브라우저 권한은 끈다
+ */
+const SECURITY_HEADERS = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+];
+
 const baseConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_TIME: buildTime,
     NEXT_PUBLIC_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA?.substring(0, 7) || "dev",
+  },
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
 };
 

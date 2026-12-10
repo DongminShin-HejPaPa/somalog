@@ -21,6 +21,8 @@ export async function login(formData: FormData) {
       error: describeAuthError(error, "login"),
       email: data.email,
     });
+    // 인증 전 로그인 — 화면에서 인증 메일을 다시 받을 수 있게
+    if (error.code === "email_not_confirmed") params.set("unconfirmed", "1");
     redirect("/login?" + params.toString());
   }
 

@@ -62,6 +62,7 @@ self.addEventListener("activate", (event) => {
         )
       ),
       purgeCachedRsc(),
+      purgeNonTabHtml(),
     ]).catch(() => {})
   );
   self.clients.claim();
@@ -106,6 +107,10 @@ self.addEventListener("fetch", (event) => {
   // familyTime 의 sw.js 와 동일하게 `destination === "document"` 도 함께 확인해
   // PWA 콜드 진입에서도 HTML 이 SWR 경로로 들어가도록 보강.
   if (event.request.mode === "navigate" || event.request.destination === "document") {
+    // 캐시로 즉시 띄우는 건 탭 화면뿐이다. 로그인·가입·인증 메일 링크(/auth/*)·소개(/)·약관·관리자 등은
+    // 늘 네트워크로 — 인증 링크가 지난 응답으로 덮이거나, 로그인 전후 화면이 캐시에 섞이지 않도록.
+    // (탭 화면 HTML 은 사람마다 다르다 — 다른 사람 캐시본 차단은 lib/utils/session-guard.ts)
+    if (!TAB_PATHS.includes(new URL(event.request.url).pathname)) return;
     event.respondWith(staleWhileRevalidateHTML(event));
 
     // 진입 탭 라우팅(app/layout.tsx 의 entry-route 스크립트)이 /home → /input 으로
@@ -115,7 +120,7 @@ self.addEventListener("fetch", (event) => {
     // 데워, 리다이렉트 대상이 항상 캐시에서 즉시 나오게 한다.
     // 응답을 이미 반환한 뒤 waitUntil 로 도는 작업이라 사용자 경로는 건드리지 않는다.
     const path = new URL(event.request.url).pathname;
-    if (path === "/" || path === "/home") {
+    if (path === "/home") {
       event.waitUntil(warmHtmlCache("/input"));
     }
     return;
@@ -336,6 +341,18 @@ async function warmStaticAssets(build) {
         }
       })
     );
+  } catch {
+    // 무시
+  }
+}
+
+// 예전 SW 는 모든 문서 이동을 캐시했다 — 탭 화면이 아닌 항목(/, /login, /auth/callback 등) 정리.
+async function purgeNonTabHtml() {
+  try {
+    const cache = await caches.open(HTML_CACHE);
+    for (const req of await cache.keys()) {
+      if (!TAB_PATHS.includes(new URL(req.url).pathname)) await cache.delete(req);
+    }
   } catch {
     // 무시
   }

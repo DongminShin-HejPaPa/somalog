@@ -66,6 +66,16 @@ app/actions/
 - **Client Component**: `lib/supabase/client.ts` → `createBrowserClient()`
 - RLS 정책: 모든 테이블에 `user_id = auth.uid()` 조건 적용
 
+### 공개 페이지 · 기기 캐시와 사용자 격리
+
+- **로그인 없이 열리는 곳**: `/`(소개), `/privacy`, `/terms`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/*` — `middleware.ts` 의 `PUBLIC_EXACT`/`PUBLIC_PREFIXES`. 로그인 상태로 `/` 에 오면 미들웨어가 `/home` 으로 보낸다.
+- 루트 레이아웃은 **480px 앱 셸**이다. 공개 페이지에 `md:`·`sm:` 같은 뷰포트 기준 2단 레이아웃을 쓰지 않는다 (셸 안에서 찌그러진다).
+- **서비스 워커는 탭 화면(`/home` `/input` `/log` `/graph` `/settings`) HTML 만 캐시**한다. 그 HTML 에는 렌더링한 사람의 userId 가 들어 있어,
+  `(tabs)/layout.tsx` 의 세션 가드(`lib/utils/session-guard.ts`)가 파싱 시점에 인증 쿠키와 비교해 다른 사람(또는 로그아웃) 캐시본이면 하이드레이션 전에 버리고 새로고침한다.
+- **로그아웃·계정 삭제는 이 기기의 사본도 지운다** (`lib/utils/local-data.ts` `wipeLocalUserData` — `somalog*` localStorage 키 + `somalog-html` 캐시). 새 localStorage 키는 `somalog` 로 시작하게 지을 것.
+- 인증 메일 링크: `/auth/confirm`(token_hash, 어느 기기든) 과 `/auth/callback`(PKCE). `next` 파라미터는 `safeNextPath` 로만 쓴다.
+- 대시보드에서만 할 수 있는 운영 설정(SMTP·Site URL·메일 템플릿·마이그레이션 적용)은 `docs/launch-checklist.md`.
+
 ---
 
 ## 유닛 테스트 (Vitest)

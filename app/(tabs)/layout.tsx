@@ -3,6 +3,7 @@ import { BottomNav } from "@/components/layout/bottom-nav";
 import { TabsProviders } from "@/components/layout/tabs-providers";
 import { getAuthUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sessionGuardScript } from "@/lib/utils/session-guard";
 
 export default async function TabsLayout({
   children,
@@ -37,11 +38,15 @@ export default async function TabsLayout({
   }
 
   return (
-    <TabsProviders initialSettings={null} userId={userId}>
-      <div className="pb-20">
-        {children}
-        <BottomNav />
-      </div>
-    </TabsProviders>
+    <>
+      {/* 캐시된 화면이 지금 로그인한 사람 것인지 파싱 시점에 확인 (lib/utils/session-guard.ts) */}
+      {userId && <script dangerouslySetInnerHTML={{ __html: sessionGuardScript(userId) }} />}
+      <TabsProviders initialSettings={null} userId={userId}>
+        <div className="pb-20">
+          {children}
+          <BottomNav />
+        </div>
+      </TabsProviders>
+    </>
   );
 }

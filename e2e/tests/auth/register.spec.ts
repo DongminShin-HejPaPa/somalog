@@ -12,7 +12,7 @@ test.describe("Register", () => {
     // 약관 체크 없이 제출
     await register.submitButton.click();
 
-    await expect(register.errorMessage).toContainText("이용약관 및 개인정보 처리방침에 동의해주세요");
+    await expect(register.errorMessage).toContainText("필수 항목에 모두 동의");
     await expect(page).toHaveURL("/register");
   });
 
@@ -57,8 +57,8 @@ test.describe("Register", () => {
     await expect(register.errorMessage).not.toContainText("User already registered");
   });
 
-  // J1-05: 회원가입 성공 → /login으로 이동 + 성공 배너
-  test("신규 회원가입 성공 → /login 이동 + 성공 메시지", async ({ page }) => {
+  // J1-05: 회원가입 성공 → 인증 메일 안내 화면
+  test("신규 회원가입 성공 → 인증 메일 안내 화면", async ({ page }) => {
     const newEmail = `e2e-new-${Date.now()}@example.com`;
 
     const register = new RegisterPage(page);
@@ -68,10 +68,8 @@ test.describe("Register", () => {
     await register.agreeRequired();
     await register.submitButton.click();
 
-    // /login으로 이동 확인 (성공 시 redirect)
-    await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
-    // URL에 success message 파라미터 또는 페이지에 성공 텍스트 표시 확인
-    await expect(page.getByText(/가입이 완료/)).toBeVisible({ timeout: 5_000 });
+    // 이메일 인증이 켜져 있으면 안내 화면으로 (꺼져 있으면 바로 첫 설정)
+    await expect(page).toHaveURL(/\/register\/check-email|\/onboarding/, { timeout: 15_000 });
 
     // 정리: 생성된 테스트 유저 삭제
     await deleteTestUser(newEmail);

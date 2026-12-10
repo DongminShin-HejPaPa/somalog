@@ -68,15 +68,15 @@ export const mockDailyLogs: DailyLog[] = [
     water: 2.5,
     exercise: "헬스 1시간",
     breakfast: "오트밀 + 저지방우유 + 바나나 반쪽",
-    lunch: null,
-    dinner: null,
+    lunch: "현미밥 반 공기 + 닭가슴살 + 나물",
+    dinner: "두부김치 + 샐러드",
     lateSnack: "N",
     note: null,
-    closed: false,
+    closed: true,
     intensiveDay: true,
     feedback: null,
-    dailySummary: null,
-    oneLiner: null,
+    dailySummary: "64.5kg, 일요일 65.0kg에서 하루 만에 0.5kg 내렸어. 헬스 1시간에 수분 2.5L, 야식 없이 깔끔하게 마무리했어. 주말 반등을 월요일에 바로 끊는 게 이번 주 핵심이야.",
+    oneLiner: "월요일 바로 회복. 주말 반등 끊었어.",
   },
   {
     date: "2026-04-05",
@@ -173,8 +173,8 @@ export const mockDailyLogs: DailyLog[] = [
     closed: true,
     intensiveDay: true,
     feedback: null,
-    dailySummary: "4월 첫날 64.2kg으로 잘 시작했어. 3월 마지막 주 주말에 올랐다가 이틀 만에 회복했어. 운동, 식단, 수분 모두 무난하게 챙겼어. 이번 주도 이 흐름 유지해.",
-    oneLiner: "4월 첫날 64.2kg. 주말 반등 빠르게 회복 중.",
+    dailySummary: "64.2kg으로 이번 주 잘 시작했어. 지난 주말에 올랐다가 이틀 만에 회복했어. 운동, 식단, 수분 모두 무난하게 챙겼어. 이번 주도 이 흐름 유지해.",
+    oneLiner: "64.2kg. 주말 반등 빠르게 회복 중.",
   },
   {
     date: "2026-03-31",
@@ -268,7 +268,7 @@ export const mockDailyLogs: DailyLog[] = [
     closed: true,
     intensiveDay: false,
     feedback: null,
-    dailySummary: "64.0kg 역대 최저 경신! 1월 1일 70.0kg에서 3개월 만에 6.0kg을 뺐어. 운동, 식단, 수분 모두 완벽하게 맞춘 결과야. 이 흐름 주말에도 이어가면 63kg 초반 진입 금방이야.",
+    dailySummary: "64.0kg 역대 최저 경신! 시작일 70.0kg에서 3개월 만에 6.0kg을 뺐어. 운동, 식단, 수분 모두 완벽하게 맞춘 결과야. 이 흐름 주말에도 이어가면 63kg 초반 진입 금방이야.",
     oneLiner: "64.0kg 역대 최저 경신! 3개월 6.0kg 감량 달성.",
   },
   {
@@ -534,7 +534,7 @@ export const mockDailyLogs: DailyLog[] = [
     closed: true,
     intensiveDay: false,
     feedback: null,
-    dailySummary: "64.9kg! 드디어 5.1kg 감량 마일스톤! 1월 1일 70.0kg에서 2개월 13일 만에 5.1kg 뺐어. 역대 최저 갱신이야. 오늘 기념으로 점심 맛있게 먹었는데 야식 참고 잘 마무리했어.",
+    dailySummary: "64.9kg! 드디어 5.1kg 감량 마일스톤! 시작일 70.0kg에서 2개월 13일 만에 5.1kg 뺐어. 역대 최저 갱신이야. 오늘 기념으로 점심 맛있게 먹었는데 야식 참고 잘 마무리했어.",
     oneLiner: "64.9kg! 5.1kg 감량 달성! 역대 최저 갱신!",
   },
   {
@@ -933,7 +933,7 @@ export const mockDailyLogs: DailyLog[] = [
     closed: true,
     intensiveDay: true,
     feedback: null,
-    dailySummary: "67.8kg, 명절 이후 복구 시작! 설날 69.1kg 피크에서 이틀 만에 1.4kg 내렸어. 운동, 수분 2.5L, 야식 없음 완벽해. 이 속도면 이번 주 안에 역대 최저 갱신 가능해.",
+    dailySummary: "67.8kg, 명절 이후 복구 시작! 연휴 69.1kg 피크에서 이틀 만에 1.4kg 내렸어. 운동, 수분 2.5L, 야식 없음 완벽해. 이 속도면 이번 주 안에 역대 최저 갱신 가능해.",
     oneLiner: "명절 이후 즉각 복구 시작. 이틀 만에 1.4kg 회복.",
   },
   {
@@ -971,7 +971,7 @@ export const mockDailyLogs: DailyLog[] = [
     closed: true,
     intensiveDay: true,
     feedback: null,
-    dailySummary: "설날 연휴 이틀째, 69.1kg으로 명절 피크. 친척집에서 하루 종일 먹었어. 운동 없고 수분 1.2L밖에 안 마셨어. 야식까지. 이게 명절이지 뭐. 빨리 복구해야 해.",
+    dailySummary: "명절 연휴 이틀째, 69.1kg으로 연휴 피크. 친척집에서 하루 종일 먹었어. 운동 없고 수분 1.2L밖에 안 마셨어. 야식까지. 이게 명절이지 뭐. 빨리 복구해야 해.",
     oneLiner: "설 연휴 피크 69.1kg. 명절 음식 3끼+야식. 내일부터 복구.",
   },
   {
@@ -982,16 +982,16 @@ export const mockDailyLogs: DailyLog[] = [
     weightChange: -3.4,
     water: 1,
     exercise: "N",
-    breakfast: "설날 차례상 - 전, 갈비, 잡채, 식혜 등 ㄷㄷ",
+    breakfast: "명절 차례상 - 전, 갈비, 잡채, 식혜 등 ㄷㄷ",
     lunch: "친척집 1 - 또 한가득",
     dinner: "친척집 2 - 풍성하게 저녁",
     lateSnack: "편의점 간식",
-    note: "설날! 가족들 다 모였어. 역시 명절은 못 참겠어",
+    note: "명절 당일! 가족들 다 모였어. 역시 명절 음식은 못 참겠어",
     closed: true,
     intensiveDay: true,
     feedback: null,
-    dailySummary: "설날! 가족들 다 모이고 차례상에 친척집까지. 68.8kg, 역대 최저 65.7kg보다 3.1kg 올라갔어. 어쩔 수 없는 명절이지만 연휴 끝나면 바로 복구해야 해.",
-    oneLiner: "설날 68.8kg. 명절 음식 가득. 연휴 후 즉각 복구 예정.",
+    dailySummary: "명절 당일! 가족들 다 모이고 차례상에 친척집까지. 68.8kg, 역대 최저 65.7kg보다 3.1kg 올라갔어. 어쩔 수 없는 명절이지만 연휴 끝나면 바로 복구해야 해.",
+    oneLiner: "명절 당일 68.8kg. 명절 음식 가득. 연휴 후 즉각 복구 예정.",
   },
   {
     date: "2026-02-16",
@@ -1002,15 +1002,15 @@ export const mockDailyLogs: DailyLog[] = [
     water: 2,
     exercise: "N",
     breakfast: "관리식단",
-    lunch: "설날 준비 - 전 부치기 + 맛보기",
+    lunch: "명절 준비 - 전 부치기 + 맛보기",
     dinner: "명절 음식 조금 미리 맛봄 (전, 잡채)",
     lateSnack: "N",
     note: null,
     closed: true,
     intensiveDay: true,
     feedback: null,
-    dailySummary: "설날 전날 67.9kg으로 올라갔어. 명절 음식 준비하다 보면 먹게 되지. 내일 설날은 어쩔 수 없지만 연휴 끝나고 즉각 복구 계획 세워둬.",
-    oneLiner: "설날 전날 명절 음식 맛보기로 소폭 반등.",
+    dailySummary: "명절 전날 67.9kg으로 올라갔어. 명절 음식 준비하다 보면 먹게 되지. 내일 명절 당일은 어쩔 수 없지만 연휴 끝나고 즉각 복구 계획 세워둬.",
+    oneLiner: "명절 전날 음식 맛보기로 소폭 반등.",
   },
   {
     date: "2026-02-15",
@@ -1028,8 +1028,8 @@ export const mockDailyLogs: DailyLog[] = [
     closed: true,
     intensiveDay: true,
     feedback: null,
-    dailySummary: "일요일 66.9kg으로 소폭 반등. 발렌타인 다음날인데 다행히 야식 참았어. 운동 없이 수분 1.3L는 부족해. 내일 월요일이고 설날 연휴 앞이야. 연휴 전까지 잘 관리해.",
-    oneLiner: "일요일 소폭 반등. 설날 연휴 전 마지막 관리 날.",
+    dailySummary: "일요일 66.9kg으로 소폭 반등. 주말 약속 다음날인데 다행히 야식 참았어. 운동 없이 수분 1.3L는 부족해. 내일 월요일이고 명절 연휴 앞이야. 연휴 전까지 잘 관리해.",
+    oneLiner: "일요일 소폭 반등. 명절 연휴 전 마지막 관리 날.",
   },
   {
     date: "2026-02-14",
@@ -1040,15 +1040,15 @@ export const mockDailyLogs: DailyLog[] = [
     water: 1.5,
     exercise: "N",
     breakfast: "그릭요거트 + 블루베리",
-    lunch: "발렌타인데이 - 파스타 + 케이크 한 조각",
+    lunch: "친구 생일 - 파스타 + 케이크 한 조각",
     dinner: "간단히 집에서",
     lateSnack: "N",
     note: null,
     closed: true,
     intensiveDay: true,
     feedback: null,
-    dailySummary: "발렌타인데이. 파스타에 케이크 한 조각 먹었어. 66.2kg, 야식 참은 게 다행이야. 운동 없이 수분 1.5L는 부족하지만 특별한 날이니까. 내일도 잘 관리해.",
-    oneLiner: "발렌타인 파스타+케이크. 야식 참은 게 큰일 한 거야.",
+    dailySummary: "친구 생일 모임. 파스타에 케이크 한 조각 먹었어. 66.2kg, 야식 참은 게 다행이야. 운동 없이 수분 1.5L는 부족하지만 특별한 날이니까. 내일도 잘 관리해.",
+    oneLiner: "생일 모임 파스타+케이크. 야식 참은 게 큰일 한 거야.",
   },
   {
     date: "2026-02-13",
@@ -1066,7 +1066,7 @@ export const mockDailyLogs: DailyLog[] = [
     closed: true,
     intensiveDay: false,
     feedback: null,
-    dailySummary: "65.7kg 역대 최저 갱신! 4.3kg 감량 마일스톤 달성이야. 45일 만에 4.3kg 뺐어. 운동, 수분, 야식 없음 완벽하게 맞췄어. 내일 발렌타인데이인데 야식만 참으면 돼.",
+    dailySummary: "65.7kg 역대 최저 갱신! 4.3kg 감량 마일스톤 달성이야. 45일 만에 4.3kg 뺐어. 운동, 수분, 야식 없음 완벽하게 맞췄어. 내일 친구 생일 모임인데 야식만 참으면 돼.",
     oneLiner: "65.7kg 역대 최저! 4.3kg 감량 마일스톤 달성!",
   },
   {
@@ -1875,16 +1875,16 @@ export const mockDailyLogs: DailyLog[] = [
     weightChange: 0.0,
     water: 1.5,
     exercise: "N",
-    breakfast: "새해 떡국 - 가족과 함께",
+    breakfast: "가족과 아침 - 현미밥, 계란말이, 나물",
     lunch: "명절 음식 조금",
     dinner: "가볍게 소식",
     lateSnack: "N",
-    note: "새해 다이어트 시작! 이번엔 진짜다 💪",
+    note: "오늘부터 다이어트 시작! 이번엔 진짜다 💪",
     closed: true,
     intensiveDay: false,
     feedback: null,
-    dailySummary: "다이어트 첫날! 70.0kg, 목표 59.0kg까지 11kg 남았어. 6개월 플랜이면 한 달에 약 1.8kg 빠지면 돼. 충분히 가능한 속도야. 새해 첫날이라 떡국 먹고 가볍게 시작했어. 내일부터 본격적으로 관리 시작.",
-    oneLiner: "새해 다이어트 첫날. 18.9kg 여정 시작!",
+    dailySummary: "다이어트 첫날! 70.0kg, 목표 59.0kg까지 11kg 남았어. 8개월 플랜이면 한 달에 약 1.4kg 빠지면 돼. 충분히 가능한 속도야. 첫날이라 아침 든든히 먹고 가볍게 시작했어. 내일부터 본격적으로 관리 시작.",
+    oneLiner: "다이어트 첫날. 11kg 여정 시작!",
   }
 ];
 
@@ -1899,3 +1899,63 @@ export const mockWeeklyLog: WeeklyLog = {
 
 export const lowestWeight = 63.7;
 export const lowestWeightDate = "2026-03-26";
+
+// ════════════════════════════════════════════════════
+// 데모를 불러오는 날에 맞추기
+// ════════════════════════════════════════════════════
+//
+// 위 기록은 2026-01-01 ~ 2026-04-07 고정 날짜다. 그대로 넣으면 몇 달 뒤 데모는 최근 기록이 비고,
+// 마지막 기록 뒤로 밀린 날이 수백 일 생기고(건너뛰기 안내가 먼저 뜬다), 그래프가 몇 달 전에서 끊긴다.
+
+/** 위 기록의 마지막 날 */
+const DEMO_LAST_DATE = "2026-04-07";
+
+function addDaysIso(date: string, days: number): string {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function diffDaysIso(from: string, to: string): number {
+  return Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
+}
+
+export interface DemoData {
+  settings: Settings;
+  dailyLogs: DailyLog[];
+  weeklyLogs: WeeklyLog[];
+}
+
+/**
+ * today(YYYY-MM-DD, 한국 날짜)에 끝나도록 데모 날짜를 옮긴다.
+ * - 7일 단위로 옮긴다 — 기록 속 "주말·월요일·일요일" 이야기가 실제 요일과 맞도록
+ * - 그 결과 오늘을 넘어가는 날(최대 6일)은 버리고, 오늘에 떨어진 날은 마감 전으로 연다
+ *   (데모에서 바로 '하루 마감'을 눌러 AI 하루평가를 받아 볼 수 있게)
+ * - 공지 팝업 기준 시각을 지금으로 — 지난 업데이트 공지가 한꺼번에 뜨지 않게
+ */
+export function buildDemoData(today: string, now: Date = new Date()): DemoData {
+  const shift = Math.ceil(diffDaysIso(DEMO_LAST_DATE, today) / 7) * 7;
+  const move = (d: string) => addDaysIso(d, shift);
+
+  const dailyLogs = mockDailyLogs
+    .map((l) => ({ ...l, date: move(l.date) }))
+    .filter((l) => l.date <= today)
+    .map((l) => (l.date === today ? { ...l, closed: false, dailySummary: null, oneLiner: null } : l));
+
+  const latestWeight = dailyLogs.find((l) => l.weight !== null)?.weight ?? mockSettings.currentWeight;
+
+  const weeklyLogs = [mockWeeklyLog]
+    .map((w) => ({ ...w, weekStart: move(w.weekStart), weekEnd: move(w.weekEnd) }))
+    .filter((w) => w.weekEnd < today);
+
+  return {
+    settings: {
+      ...mockSettings,
+      dietStartDate: move(mockSettings.dietStartDate),
+      currentWeight: latestWeight,
+      lastNoticeSeenAt: now.toISOString(),
+    },
+    dailyLogs,
+    weeklyLogs,
+  };
+}

@@ -98,7 +98,8 @@ export function NoticeDetailClient({ noticeId }: { noticeId: string }) {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="이름"
+            maxLength={20}
+            placeholder="이름 (다른 사용자에게 보여요)"
             className="w-full text-sm px-3 py-2 border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-navy/20"
           />
           <div className="flex gap-2 items-end">
@@ -112,6 +113,7 @@ export function NoticeDetailClient({ noticeId }: { noticeId: string }) {
                 }
               }}
               placeholder="댓글을 입력하세요..."
+              maxLength={1000}
               rows={2}
               className="flex-1 text-sm px-3 py-2 border border-border rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-navy/20"
             />

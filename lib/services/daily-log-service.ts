@@ -20,7 +20,6 @@ import {
 } from "@/lib/ai/coach-service";
 import { getSettings, getSettingsForUser } from "./settings-service";
 import { upsertWeeklyLogWith } from "./weekly-log-service";
-import { mockDailyLogs } from "@/lib/mock-data-new";
 
 export function rowToDailyLog(row: Record<string, unknown>): DailyLog {
   return {
@@ -737,7 +736,8 @@ export async function resetDailyLogs(): Promise<void> {
   await supabase.from("daily_logs").delete().eq("user_id", user.id);
 }
 
-export async function loadMockDailyLogs(): Promise<void> {
+/** 데모 기록 저장 — 날짜를 오늘에 맞춘 값(buildDemoData)과 그 데모 설정의 수분 목표를 받는다 */
+export async function loadMockDailyLogs(logs: DailyLog[], waterGoal: number): Promise<void> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -745,9 +745,7 @@ export async function loadMockDailyLogs(): Promise<void> {
 
   if (!user) return;
 
-  const settings = await getSettings();
-
-  const rows = mockDailyLogs.map((log) => ({
+  const rows = logs.map((log) => ({
     user_id: user.id,
     date: log.date,
     day: log.day,
@@ -755,7 +753,7 @@ export async function loadMockDailyLogs(): Promise<void> {
     avg_weight_3d: log.avgWeight3d,
     weight_change: log.weightChange,
     water: log.water,
-    water_goal: log.water != null ? settings.waterGoal : null,
+    water_goal: log.water != null ? waterGoal : null,
     exercise: log.exercise,
     breakfast: log.breakfast,
     lunch: log.lunch,

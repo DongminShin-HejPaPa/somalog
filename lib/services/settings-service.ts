@@ -6,7 +6,6 @@ import type { DbClient } from "@/lib/supabase/types";
 import type { Settings, SettingsInput, SettingsUpdate, CustomFieldDef, InputPresets } from "@/lib/types";
 import { formatDate } from "@/lib/utils/date-utils";
 import { emptyInputPresets, normalizeInputPresets } from "@/lib/utils/input-presets";
-import { mockSettings } from "@/lib/mock-data-new";
 
 export function createDefaultSettings(): Settings {
   return {
@@ -212,7 +211,8 @@ export async function initializeSettings(
   const user = await getAuthUser();
   if (!user) throw new Error("Unauthorized");
 
-  const full: Settings = { ...data, customField: null, inputPresets: emptyInputPresets(), mode: "losing", onboardingComplete: true, lastNoticeSeenAt: null };
+  // lastNoticeSeenAt = 지금: 첫 설정 이전에 올라온 공지(지난 업데이트 소식)가 한꺼번에 팝업으로 뜨지 않게
+  const full: Settings = { ...data, customField: null, inputPresets: emptyInputPresets(), mode: "losing", onboardingComplete: true, lastNoticeSeenAt: new Date().toISOString() };
   const supabase = await createClient();
   const row = settingsToRow(full, user.id);
 
@@ -237,12 +237,13 @@ export async function resetSettings(): Promise<void> {
   revalidateTag(`settings-${user.id}`);
 }
 
-export async function loadMockSettings(): Promise<void> {
+/** 데모 설정 저장 — 날짜를 오늘에 맞춘 값(buildDemoData)을 받는다 */
+export async function loadMockSettings(settings: Settings): Promise<void> {
   const user = await getAuthUser();
   if (!user) return;
 
   const supabase = await createClient();
-  const row = settingsToRow(mockSettings, user.id);
+  const row = settingsToRow(settings, user.id);
 
   await supabase
     .from("settings")

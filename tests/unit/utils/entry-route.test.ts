@@ -40,12 +40,8 @@ describe("decideEntryRoute", () => {
     expect(decideEntryRoute({ ...base, inputDoneDate: "2026-08-02" })).toBe("/input");
   });
 
-  it("루트 경로(/)도 동일하게 판정한다", () => {
-    expect(decideEntryRoute({ ...base, pathname: "/" })).toBe("/input");
-  });
-
-  it("홈 진입점이 아닌 경로는 개입하지 않는다", () => {
-    for (const pathname of ["/input", "/log", "/graph", "/settings", "/login", "/onboarding"]) {
+  it("홈 진입점이 아닌 경로는 개입하지 않는다 (/ 는 비로그인 소개 페이지)", () => {
+    for (const pathname of ["/", "/input", "/log", "/graph", "/settings", "/login", "/onboarding"]) {
       expect(decideEntryRoute({ ...base, pathname })).toBeNull();
     }
   });

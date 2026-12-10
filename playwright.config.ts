@@ -12,7 +12,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: 1,
-  reporter: [["html", { open: "never" }], ["list"]],
+  // CI: 실패한 테스트 이름이 실행 화면 Annotations 에 바로 뜨도록 github 리포터를 더한다
+  reporter: process.env.CI
+    ? [["html", { open: "never" }], ["list"], ["github"]]
+    : [["html", { open: "never" }], ["list"]],
   use: {
     baseURL: "http://localhost:3000",
     trace: "on-first-retry",

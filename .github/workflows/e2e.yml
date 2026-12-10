@@ -31,7 +31,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Secrets 확인
         run: |
@@ -51,28 +51,66 @@ jobs:
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - name: 설치
+        id: install
+        run: pnpm install --frozen-lockfile
 
       - name: Playwright 브라우저
+        id: browser
         run: pnpm exec playwright install --with-deps chromium
 
       - name: 프로덕션 빌드
-        run: pnpm build
+        id: build
+        run: |
+          set -o pipefail
+          pnpm build 2>&1 | tee build-output.log
 
       - name: E2E
-        run: pnpm test:e2e --trace off
+        id: e2e
+        run: |
+          set -o pipefail
+          pnpm test:e2e --trace off 2>&1 | tee e2e-output.log
 
       - name: 실패 리포트 보관
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: playwright-report
           path: |
             playwright-report/
             test-results/
           retention-days: 7
+          if-no-files-found: ignore
+
+      # 어느 단계에서 멈췄는지 실행 화면(Summary) 맨 위에 적는다
+      - name: 실패 위치 요약
+        if: failure()
+        run: |
+          {
+            echo "## E2E 실패"
+            echo ""
+            echo "| 단계 | 결과 |"
+            echo "|---|---|"
+            echo "| 설치 | ${{ steps.install.outcome }} |"
+            echo "| 브라우저 | ${{ steps.browser.outcome }} |"
+            echo "| 빌드 | ${{ steps.build.outcome }} |"
+            echo "| E2E | ${{ steps.e2e.outcome }} |"
+            echo ""
+            if [ -f e2e-output.log ]; then
+              echo "### E2E 출력 (마지막 80줄)"
+              echo '```'
+              tail -n 80 e2e-output.log
+              echo '```'
+            fi
+            if [ -f build-output.log ]; then
+              echo "### 빌드 출력 (마지막 40줄)"
+              echo '```'
+              tail -n 40 build-output.log
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -112,9 +112,18 @@ jobs:
             if [ -f e2e-output.log ]; then
               echo "### E2E 출력 (마지막 80줄)"
               echo '```'
-              tail -n 80 e2e-output.log
+              grep -E "✘|failed|passed|skipped|did not run|›" e2e-output.log | tail -n 60
               echo '```'
             fi
+            # 실패한 테스트의 그 순간 화면 구조(접근성 트리) — 무엇이 보였는지/안 보였는지 판단용 (최대 6개)
+            n=0
+            for f in $(ls test-results/*/error-context.md 2>/dev/null); do
+              n=$((n+1)); [ $n -gt 6 ] && break
+              echo "### 화면 상태: $(basename "$(dirname "$f")")"
+              echo '```'
+              head -n 60 "$f"
+              echo '```'
+            done
             if [ -f browser-output.log ] && [ "${{ steps.browser.outcome }}" = "failure" ]; then
               echo "### 브라우저 설치 출력 (마지막 40줄)"
               echo '```'

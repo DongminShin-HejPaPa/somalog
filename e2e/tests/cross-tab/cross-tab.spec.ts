@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures";
 import { InputPage } from "../../pages/input.page";
+import { TEST_IDS } from "../../helpers/test-ids";
 import { HomePage } from "../../pages/home.page";
 import { SettingsPage } from "../../pages/settings.page";
 
@@ -49,7 +50,7 @@ test.describe("Cross-tab 일관성 (J10)", () => {
     await expect(inputPage.chip("weight")).toContainText("90.5", { timeout: 10_000 });
 
     await inputPage.closeButton.click();
-    await expect(inputPage.closeButton).toContainText("마감 완료", { timeout: 15_000 });
+    await expect(page.getByTestId(TEST_IDS.REOPEN_BUTTON)).toBeVisible({ timeout: 20_000 });
 
     // 홈 탭으로 이동 → 코치 한마디 표시 확인 (AI 생성 대기)
     await home.goto();

@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures";
 import { InputPage } from "../../pages/input.page";
+import { TEST_IDS } from "../../helpers/test-ids";
 
 test.use({ storageState: "e2e/.auth/user.json" });
 
@@ -55,7 +56,7 @@ test.describe("Input: AI 코칭 피드백", () => {
 
     await inputPage.closeButton.click();
     // 마감 완료 대기 (AI oneLiner 생성 시간 포함 — 최대 40초)
-    await expect(inputPage.closeButton).toContainText("마감 완료", { timeout: 40_000 });
+    await expect(page.getByTestId(TEST_IDS.REOPEN_BUTTON)).toBeVisible({ timeout: 40_000 });
 
     // 홈 탭 이동
     await page.goto("/home");

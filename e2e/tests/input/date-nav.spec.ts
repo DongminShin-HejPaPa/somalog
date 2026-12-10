@@ -56,11 +56,9 @@ test.describe("Input: 날짜 네비게이션", () => {
     await inputPage.dateNext.click();
     await page.waitForTimeout(500);
     const atToday = await inputPage.dateDisplay.textContent();
-    // 오늘에서 next는 아무 변화 없음
-    await inputPage.dateNext.click();
-    await page.waitForTimeout(1000);
-    const afterNext = await inputPage.dateDisplay.textContent();
-    expect(atToday).toBe(afterNext);
+    // 오늘에서는 '다음 날짜' 버튼이 비활성 — 미래로 갈 수 없다
+    await expect(inputPage.dateNext).toBeDisabled();
+    expect(await inputPage.dateDisplay.textContent()).toBe(atToday);
   });
 
   test("날짜 변경 후 해당 날짜 로그 로드", async ({ page }) => {

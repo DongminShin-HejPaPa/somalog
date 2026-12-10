@@ -69,11 +69,11 @@ export const TEST_IDS = {
   MODAL_WEIGHT_INPUT: "modal-weight-input",
   MODAL_WATER_PRESET: (v: number) => `modal-water-${v}`,
   MODAL_SAVE: "modal-save",
-  MODAL_EXERCISE_Y: "modal-exercise-y",
-  MODAL_EXERCISE_N: "modal-exercise-n",
+  MODAL_EXERCISE_INPUT: "modal-exercise-input",
+  MODAL_EXERCISE_SKIP: "modal-exercise-skip",
   MODAL_MEAL_INPUT: "modal-meal-input",
-  MODAL_LATE_SNACK_Y: "modal-late-snack-y",
-  MODAL_LATE_SNACK_N: "modal-late-snack-n",
+  MODAL_LATE_SNACK_INPUT: "modal-late-snack-input",
+  MODAL_LATE_SNACK_SKIP: "modal-late-snack-skip",
   MODAL_ENERGY: (e: string) => `modal-energy-${e}`,
 
   // ── Input Modal: 자주 쓰는 메뉴 프리셋 ──────────────────

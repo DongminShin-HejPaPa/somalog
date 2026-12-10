@@ -125,6 +125,10 @@ export function AgentApiManager({
         ChatGPT·Claude 같은 내 AI 비서에게 키를 건네면, 대화로 하루 기록을 남기고 고칠 수 있어요.
         비서가 남긴 기록도 앱에서 입력한 것과 똑같이 코치 피드백과 그래프에 반영돼요.
       </p>
+      <p className="text-xs text-muted-foreground leading-relaxed rounded-xl bg-secondary px-3 py-2.5">
+        키를 받은 비서는 그 회사의 서버에서 내 기록을 읽고 고치고 지울 수 있어요. 직접 쓰는 비서에만 건네고,
+        더 이상 쓰지 않으면 아래 목록에서 지워 주세요. 지운 키는 바로 막혀요.
+      </p>
 
       {/* 방금 만든 키 — 원문은 지금 한 번만 */}
       {fresh && (

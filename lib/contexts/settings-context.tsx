@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import type { Settings, SettingsUpdate, SettingsInput, InputPresets } from "@/lib/types";
-import { mockSettings } from "@/lib/mock-data-new";
 import { logStore } from "@/lib/stores/log-store";
 import { emptyInputPresets, normalizeInputPresets } from "@/lib/utils/input-presets";
 import { useUserCacheLifecycle } from "@/lib/hooks/use-user-cache-lifecycle";
@@ -88,7 +87,7 @@ interface SettingsContextValue {
   syncSettings: (s: Settings) => void;
   initializeSettings: (data: SettingsInput) => void;
   resetAllSettings: () => void;
-  loadDemoSettings: () => void;
+  loadDemoSettings: (demo: Settings) => void;
   isLoaded: boolean;
   /** 현재 로그인 사용자 id — 탭 컨테이너가 영속 캐시(logStore) 키를 만들 때 사용 */
   userId: string | null;
@@ -211,15 +210,16 @@ export function SettingsProvider({
     setSettings(DEFAULT_SETTINGS);
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** 데모 데이터로 설정 state 교체 (실제 데이터 로드는 settings-form에서 serverLoadDemoData 호출 후 이 함수로 상태 동기화) */
-  const loadDemoSettings = useCallback(() => {
+  /** 데모 데이터로 설정 state 교체 (serverLoadDemoData 가 저장하고 돌려준 데모 설정으로 상태 동기화) */
+  const loadDemoSettings = useCallback((demo: Settings) => {
     logStore.resetInMemory();
     if (uid) {
       logStore.clearHomeCacheForUser(uid);
       logStore.clearLogCacheForUser(uid);
       logStore.clearGraphCacheForUser(uid);
     }
-    setSettings({ ...mockSettings });
+    setSettings(demo);
+    writeCachedSettings(demo, uid);
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

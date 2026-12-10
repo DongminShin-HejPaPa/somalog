@@ -24,10 +24,11 @@ export class RegisterPage {
     await this.page.goto("/register");
   }
 
-  /** 필수 약관(이용약관 + 개인정보처리방침) 체크 */
+  /** 필수 동의 4종 (만 14세 · 이용약관 · 개인정보 · 건강정보) 체크 */
   async agreeRequired() {
-    await this.page.locator("label").filter({ hasText: "이용약관 동의" }).locator("input[type=checkbox]").click();
-    await this.page.locator("label").filter({ hasText: "개인정보 처리방침 동의" }).locator("input[type=checkbox]").click();
+    for (const text of ["만 14세 이상입니다", "이용약관 동의", "개인정보 수집·이용 동의", "건강정보(체중·식단 등) 처리 동의"]) {
+      await this.page.locator("label").filter({ hasText: text }).locator("input[type=checkbox]").click();
+    }
   }
 
   /** 전체 동의 체크 */

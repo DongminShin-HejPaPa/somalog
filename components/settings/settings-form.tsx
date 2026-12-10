@@ -9,13 +9,12 @@ import Link from "next/link";
 import { LogOut, UserPen, ChevronRight, ChevronDown, Trash2, Trophy, Target, Bot, SlidersHorizontal, Plug } from "lucide-react";
 import { serverResetAllData, serverLoadDemoData } from "@/app/actions/data-actions";
 import { actionDeleteCustomField } from "@/app/actions/settings-actions";
-import { mockSettings } from "@/lib/mock-data-new";
 import { DIET_PRESETS, computePresetMonths } from "@/lib/utils/diet-presets";
 import { logout, deleteAccount } from "@/app/actions/auth-actions";
 import { AccountInfoDialog } from "./account-info-dialog";
 import { actionGetRecentDailyLogs } from "@/app/actions/log-actions";
 import { logStore } from "@/lib/stores/log-store";
-import { clearEntryRouteState } from "@/lib/utils/entry-route";
+import { wipeLocalUserData } from "@/lib/utils/local-data";
 import { computeRecommendedWater } from "@/lib/utils/compute-daily";
 import {
   MAX_PRESETS_PER_FIELD,
@@ -524,9 +523,9 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
   /** 데모 데이터 불러오기 확인 → 서버 + 클라이언트 모두 데모 데이터로 교체 */
   const handleDemoConfirm = () => {
     startTransition(async () => {
-      await serverLoadDemoData();
-      loadDemoSettings();
-      setForm({ ...mockSettings });
+      const demo = await serverLoadDemoData();
+      loadDemoSettings(demo);
+      setForm({ ...demo });
       setDialog("idle");
       router.refresh();
     });
@@ -1325,7 +1324,7 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
           <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl">
             <p className="text-sm font-semibold text-amber-800 mb-1">⚠️ 기존 데이터가 모두 삭제됩니다</p>
             <p className="text-xs text-amber-700 mb-1">
-              현재 설정과 모든 기록이 삭제되고, 데모 데이터(3개월 97일 샘플)로 교체됩니다.
+              현재 설정과 모든 기록이 삭제되고, 오늘까지 이어지는 약 3개월치 데모 데이터로 교체됩니다.
             </p>
             <p className="text-xs font-semibold text-amber-800 mb-4">이 작업은 되돌릴 수 없어요.</p>
             <div className="flex gap-2">
@@ -1377,15 +1376,18 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
           <div className="p-4 bg-secondary border border-border rounded-xl">
             <p className="text-sm font-semibold mb-1">로그아웃 하시겠어요?</p>
             <p className="text-xs text-muted-foreground mb-4">
-              로그아웃 후 다시 로그인하면 기존 데이터가 유지됩니다.
+              기록은 계정에 그대로 남아 있어요. 이 기기에 저장해 둔 사본만 지워져요.
             </p>
             <div className="flex gap-2">
               <button
                 onClick={() => {
-                  // 진입 탭 판정 상태는 사용자 스코프가 없으므로 로그아웃 시 즉시 비운다.
-                  // (/login 은 (tabs) 레이아웃 밖이라 useUserCacheLifecycle 이 안 돌 수 있음)
-                  clearEntryRouteState();
-                  startTransition(() => logout());
+                  // 이 기기에 남은 내 기록 사본(localStorage·화면 캐시)을 지운 뒤 로그아웃 —
+                  // 같은 기기를 쓰는 다른 사람에게 이전 화면이 뜨지 않도록 (lib/utils/local-data.ts)
+                  startTransition(async () => {
+                    logStore.resetInMemory();
+                    await wipeLocalUserData();
+                    await logout();
+                  });
                 }}
                 disabled={isPending}
                 className="flex-1 py-2.5 rounded-lg bg-navy text-white text-sm font-semibold min-h-[44px] disabled:opacity-50 transition-colors"
@@ -1442,9 +1444,9 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
             <div className="flex gap-2">
               <button
                 onClick={() => startTransition(async () => {
-                  // 계정 삭제 전 클라이언트 영구 캐시 모두 정리 (server는 localStorage 접근 불가)
-                  logStore.clearAllHomeCaches();
+                  // 계정 삭제 전 이 기기의 사본(localStorage·화면 캐시) 모두 정리 (server는 접근 불가)
                   logStore.resetInMemory();
+                  await wipeLocalUserData();
                   const result = await deleteAccount();
                   if (result?.error) alert(result.error);
                 })}

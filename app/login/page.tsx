@@ -5,15 +5,17 @@ import { SubmitButton } from "./submit-button";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string; email?: string }>;
+  searchParams: Promise<{ error?: string; message?: string; email?: string; unconfirmed?: string }>;
 }) {
-  const { error, message, email } = await searchParams;
+  const { error, message, email, unconfirmed } = await searchParams;
 
   return (
-    <div className="min-h-dvh flex flex-col">
+    <div className="min-h-dvh flex flex-col break-keep">
       {/* 상단 헤더 */}
       <header className="px-4 pt-10 pb-6 text-center">
-        <h1 className="text-2xl font-bold text-navy tracking-tight">Soma Log</h1>
+        <h1 className="text-2xl font-bold text-navy tracking-tight">
+          <Link href="/">Soma Log</Link>
+        </h1>
         <p className="text-sm text-muted-foreground mt-1">AI 코치와 함께하는 다이어트 기록</p>
       </header>
 
@@ -23,8 +25,16 @@ export default async function LoginPage({
           <h2 className="text-base font-semibold text-foreground mb-4">로그인</h2>
 
           {error && (
-            <div data-testid="login-error" className="mb-3 p-3 rounded-lg bg-coral-light border border-coral/30 text-sm text-coral">
+            <div data-testid="login-error" role="alert" className="mb-3 p-3 rounded-lg bg-coral-light border border-coral/30 text-sm text-coral">
               {error}
+              {unconfirmed && email && (
+                <Link
+                  href={`/register/check-email?email=${encodeURIComponent(email)}`}
+                  className="block mt-1.5 font-semibold underline underline-offset-2"
+                >
+                  인증 메일 다시 받기
+                </Link>
+              )}
             </div>
           )}
 
@@ -81,6 +91,11 @@ export default async function LoginPage({
           아직 계정이 없으신가요?{" "}
           <Link href="/register" className="text-navy font-semibold hover:underline">
             회원가입
+          </Link>
+        </p>
+        <p className="text-xs text-muted-foreground mt-3">
+          <Link href="/" className="underline underline-offset-2 hover:text-navy">
+            Soma Log는 어떤 앱인가요?
           </Link>
         </p>
       </footer>

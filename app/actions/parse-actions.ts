@@ -5,7 +5,10 @@ import { jsonSchema } from "ai";
 import { openrouter, MODEL } from "@/lib/ai/openrouter";
 import type { DailyLogUpdate } from "@/lib/types";
 import { logAiUsage } from "@/lib/ai/usage-logger";
-import { getAuthUser } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+
+/** 한 번에 해석할 자유 입력 길이 — 하루치 메모로 넉넉하고, 긴 글로 AI 비용을 부풀릴 수 없게 */
+const MAX_TEXT_LENGTH = 1000;
 
 /**
  * 자유 텍스트를 LLM으로 파싱해 DailyLogUpdate 반환.
@@ -21,6 +24,20 @@ export async function actionParseFreText(
   if (!process.env.OPENROUTER_API_KEY) {
     return {};
   }
+  // Server Action 은 공개 엔드포인트다 — 로그인한 사람만 AI 를 부를 수 있게.
+  // 쿠키 세션 확인(네트워크 없음)으로 먼저 거르고, 인증 서버 검증은 AI 호출과 나란히 돌려
+  // 응답 시간을 늘리지 않는다. 검증이 실패하면 AI 요청을 끊는다.
+  text = (text ?? "").slice(0, MAX_TEXT_LENGTH);
+  if (!text.trim()) return {};
+  const {
+    data: { session },
+  } = await (await createClient()).auth.getSession();
+  if (!session) return {};
+  const abort = new AbortController();
+  const userPromise = getAuthUser().catch(() => null);
+  userPromise.then((u) => {
+    if (!u) abort.abort();
+  });
 
   const todayRef = todayWeight != null ? `${todayWeight}kg` : null;
   const prevRef = prevWeight != null ? `${prevWeight}kg` : null;
@@ -97,19 +114,18 @@ export async function actionParseFreText(
 - ${mealContext}${existingMeals ? `\n\n[오늘 이미 기록된 끼니 정보 — 참조 표현 해석에 활용할 것]\n${existingMeals}` : ""}`,
       prompt: text,
       maxRetries: 1,
+      abortSignal: abort.signal,
     });
+    const user = await userPromise;
+    if (!user) return {};
 
-    getAuthUser().then(user => {
-      if (user) {
-        logAiUsage({
-          userId: user.id,
-          callType: "parse",
-          model: MODEL,
-          inputTokens: (usage as any)?.promptTokens,
-          outputTokens: (usage as any)?.completionTokens,
-          success: true,
-        });
-      }
+    logAiUsage({
+      userId: user.id,
+      callType: "parse",
+      model: MODEL,
+      inputTokens: usage?.inputTokens,
+      outputTokens: usage?.outputTokens,
+      success: true,
     });
 
     // null 값은 결과에서 제외해 DailyLogUpdate 형태로 정리
@@ -123,17 +139,15 @@ export async function actionParseFreText(
     if (object.lateSnack != null) update.lateSnack = object.lateSnack;
     return update;
   } catch (err) {
+    const user = await userPromise;
+    if (!user) return {};
     console.error("[parse-actions] actionParseFreText 실패:", err);
-    getAuthUser().then(user => {
-      if (user) {
-        logAiUsage({
-          userId: user.id,
-          callType: "parse",
-          model: MODEL,
-          success: false,
-          errorMessage: err instanceof Error ? err.message : String(err),
-        });
-      }
+    logAiUsage({
+      userId: user.id,
+      callType: "parse",
+      model: MODEL,
+      success: false,
+      errorMessage: err instanceof Error ? err.message : String(err),
     });
     return {};
   }

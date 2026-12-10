@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import "./globals.css";
+import { siteOrigin } from "@/lib/site";
 
 export const metadata: Metadata = {
+  // 공유 미리보기(og:image 등)의 상대 경로를 실제 도메인으로 풀기 위해
+  metadataBase: new URL(siteOrigin()),
   title: "Soma Log",
   description: "AI 코치와 함께하는 다이어트 기록 앱",
   manifest: "/manifest.json",
@@ -62,8 +65,8 @@ export default function RootLayout({
             __html: `
             (function () {
               try {
-                var p = location.pathname;
-                if (p !== '/' && p !== '/home') return;
+                /* '/' 는 비로그인 소개 페이지다 (로그인 상태면 미들웨어가 /home 으로 보낸다) */
+                if (location.pathname !== '/home') return;
 
                 /* 새로고침은 '접속'이 아니다 — 홈에서 당겨서 새로고침 시 입력 탭으로 튕기지 않도록. */
                 var isReload = false;

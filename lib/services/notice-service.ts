@@ -85,15 +85,30 @@ export async function getNoticeComments(noticeId: string): Promise<NoticeComment
   return (data as Record<string, unknown>[]).map(rowToComment);
 }
 
+/** 댓글은 모든 사용자에게 보인다 — 길이를 제한한다 (DB CHECK 와 같은 값) */
+export const COMMENT_NAME_MAX = 20;
+export const COMMENT_CONTENT_MAX = 1000;
+
+function cleanComment(content: string): string {
+  const c = (content ?? "").trim();
+  if (!c) throw new Error("내용을 입력해주세요.");
+  if (c.length > COMMENT_CONTENT_MAX) throw new Error(`댓글은 ${COMMENT_CONTENT_MAX}자까지 쓸 수 있어요.`);
+  return c;
+}
+
 /** 댓글 작성 */
 export async function addNoticeComment(noticeId: string, name: string, content: string): Promise<NoticeComment> {
   const user = await getAuthUser();
   if (!user) throw new Error("Unauthorized");
 
+  const cleanName = (name ?? "").trim().slice(0, COMMENT_NAME_MAX);
+  if (!cleanName) throw new Error("이름을 입력해주세요.");
+  const cleanContent = cleanComment(content);
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("notice_comments")
-    .insert({ notice_id: noticeId, user_id: user.id, name, content })
+    .insert({ notice_id: noticeId, user_id: user.id, name: cleanName, content: cleanContent })
     .select()
     .single();
 
@@ -106,10 +121,11 @@ export async function updateNoticeComment(commentId: string, content: string): P
   const user = await getAuthUser();
   if (!user) throw new Error("Unauthorized");
 
+  const cleanContent = cleanComment(content);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("notice_comments")
-    .update({ content })
+    .update({ content: cleanContent })
     .eq("id", commentId)
     .eq("user_id", user.id)
     .select()

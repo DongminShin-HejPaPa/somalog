@@ -87,9 +87,10 @@ export async function actionAdminDeleteComment(commentId: string) {
 
 export async function actionAdminRewriteWithAI(
   draft: string,
-  adminUserId: string
+  _clientUserId?: string
 ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
-  await requireAdmin();
+  // 사용량 기록의 주인은 클라이언트가 보낸 값이 아니라 서버에서 확인한 관리자
+  const adminUserId = await requireAdmin();
 
   if (!process.env.OPENROUTER_API_KEY) {
     return { ok: false, error: "OPENROUTER_API_KEY가 설정되지 않았습니다." };

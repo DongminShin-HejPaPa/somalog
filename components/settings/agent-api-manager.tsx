@@ -73,7 +73,7 @@ function PlanRequiredDialog({ onClose }: { onClose: () => void }) {
   }, [onClose]);
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 px-6"
       onClick={onClose}
       role="presentation"
     >

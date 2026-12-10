@@ -111,7 +111,7 @@ tests/
 
 - **GitHub Actions** `.github/workflows/e2e.yml` (수동 실행) — 저장소 Secrets 두 개(`SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY`)로
   프로덕션 빌드를 띄워 실행. 실행마다 일회용 계정을 만들고 지운다. 자세한 내용: `docs/e2e.md`
-- Claude 클라우드 세션에서는 service_role 키를 두지 않는다 — `gh api -X POST repos/{owner}/{repo}/actions/workflows/e2e.yml/dispatches -f ref=main` 로 돌리고 결과를 읽는다.
+- Claude 클라우드 세션에서는 service_role 키를 두지 않고, Actions API 도 막혀 있다 — 사람이 GitHub → Actions → E2E → Run workflow 로 돌리고, 실패 내용을 전달받아 고친다.
 
 ### 사전 준비 (로컬)
 

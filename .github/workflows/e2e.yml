@@ -24,7 +24,7 @@ jobs:
   e2e:
     # Playwright 가 공식 지원하는 OS 로 고정 (ubuntu-latest 가 바뀌면 --with-deps 의 시스템 패키지 설치가 깨진다)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       CI: "true"
       NEXT_PUBLIC_SUPABASE_URL: https://jmbkgbftyxknirrusewk.supabase.co
@@ -79,8 +79,13 @@ jobs:
           set -o pipefail
           pnpm test:e2e --trace off 2>&1 | tee e2e-output.log
 
+      # 테스트가 중간에 끊겨도(시간 초과·취소) 남은 일회용 계정을 지운다 — 이전 실행에서 남은 것도 함께
+      - name: 테스트 계정 정리
+        if: always()
+        run: node e2e/cleanup-ci-users.mjs
+
       - name: 실패 리포트 보관
-        if: failure()
+        if: ${{ !success() }}
         uses: actions/upload-artifact@v6
         with:
           name: playwright-report
@@ -92,7 +97,7 @@ jobs:
 
       # 어느 단계에서 멈췄는지 실행 화면(Summary) 맨 위에 적는다
       - name: 실패 위치 요약
-        if: failure()
+        if: ${{ !success() }}
         run: |
           {
             echo "## E2E 실패"

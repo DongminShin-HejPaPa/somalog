@@ -10,7 +10,13 @@ export default defineConfig({
   testDir: "./e2e/tests",
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // CI: 다시 돌리지 않는다 — 실패가 쌓이면 재시도만으로 30분 제한을 넘겼다.
+  // 실패가 많으면 일찍 멈추고(maxFailures), 전체 상한(globalTimeout)으로 끝을 보장한다.
+  retries: 0,
+  maxFailures: process.env.CI ? 15 : undefined,
+  globalTimeout: process.env.CI ? 20 * 60_000 : undefined,
+  timeout: 45_000,
+  expect: { timeout: 10_000 },
   workers: 1,
   // CI: 실패한 테스트 이름이 실행 화면 Annotations 에 바로 뜨도록 github 리포터를 더한다
   reporter: process.env.CI

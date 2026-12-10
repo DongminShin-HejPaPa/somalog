@@ -40,7 +40,8 @@ test.describe("Onboarding", () => {
     await onboarding.completeButton.click();
 
     // 완료 후 /input으로 이동
-    await expect(page).toHaveURL("/input", { timeout: 15_000 });
+    // 온보딩을 마치면 앱으로 (홈 — 진입 탭 판정에 따라 입력 탭일 수도)
+    await expect(page).toHaveURL(/\/(home|input)$/, { timeout: 15_000 });
   });
 
   // J4-01: "온보딩 없이 바로 사용" 스킵 링크
@@ -56,9 +57,9 @@ test.describe("Onboarding", () => {
     // 스킵 링크 클릭
     await page.getByText("온보딩 없이 바로 사용할게요").click();
     // 확인 카드 표시
-    await expect(page.getByText("기본값으로 시작")).toBeVisible();
+    await expect(page.getByRole("button", { name: "네, 기본값으로 시작할게요" })).toBeVisible();
     // 취소 → 온보딩 유지
-    await page.getByText("취소").click();
+    await page.getByRole("button", { name: "취소" }).click();
     await expect(onboarding.stepIndicator).toContainText("Step 1");
   });
 
@@ -72,10 +73,11 @@ test.describe("Onboarding", () => {
     await onboarding.goto();
 
     await page.getByText("온보딩 없이 바로 사용할게요").click();
-    await expect(page.getByText("기본값으로 시작")).toBeVisible();
+    await expect(page.getByRole("button", { name: "네, 기본값으로 시작할게요" })).toBeVisible();
     // 확인 버튼 클릭
-    await page.getByText("네, 기본값으로 시작할게요").click();
-    await expect(page).toHaveURL("/input", { timeout: 15_000 });
+    await page.getByRole("button", { name: "네, 기본값으로 시작할게요" }).click();
+    // 온보딩을 마치면 앱으로 (홈 — 진입 탭 판정에 따라 입력 탭일 수도)
+    await expect(page).toHaveURL(/\/(home|input)$/, { timeout: 15_000 });
   });
 
   // J4-05: Step 2(다이어트 목표) — 목표 체중 없이 다음 클릭 → 버튼 비활성

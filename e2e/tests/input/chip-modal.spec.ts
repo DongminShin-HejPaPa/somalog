@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures";
 import { InputPage } from "../../pages/input.page";
+import { TEST_IDS } from "../../helpers/test-ids";
 
 test.use({ storageState: "e2e/.auth/user.json" });
 
@@ -46,45 +47,31 @@ test.describe("Input: 칩 → 모달 → 저장", () => {
     await expect(inputPage.chip("water")).toContainText("2.5");
   });
 
-  test("운동 Y 선택 → 즉시 저장", async ({ page }) => {
+  // 운동·야식은 텍스트 입력 + '안 했음/안 먹음' 버튼 (예전 Y/N 선택과 체력 항목은 없어짐)
+  test("운동 텍스트 입력 → 저장", async ({ page }) => {
     await inputPage.chip("exercise").click();
-
-    await page.getByTestId("modal-exercise-y").click();
-
-    // 운동 모달은 선택 즉시 저장됨 → 칩 업데이트 대기
-    await expect(inputPage.chip("exercise")).toContainText("했음", { timeout: 10_000 });
+    await page.getByTestId(TEST_IDS.MODAL_EXERCISE_INPUT).fill("헬스 1시간");
+    await saveModal(page);
+    await expect(inputPage.chip("exercise")).toContainText("헬스 1시간", { timeout: 10_000 });
   });
 
-  test("운동 N 선택 → 즉시 저장", async ({ page }) => {
+  test("운동 '안 했음' → 즉시 저장", async ({ page }) => {
     await inputPage.chip("exercise").click();
-
-    await page.getByTestId("modal-exercise-n").click();
-
+    await page.getByTestId(TEST_IDS.MODAL_EXERCISE_SKIP).click();
     await expect(inputPage.chip("exercise")).toContainText("안 했음", { timeout: 10_000 });
   });
 
-  test("야식 Y 선택 → 즉시 저장", async ({ page }) => {
+  test("야식 텍스트 입력 → 저장", async ({ page }) => {
     await inputPage.chip("lateSnack").click();
-
-    await page.getByTestId("modal-late-snack-y").click();
-
-    await expect(inputPage.chip("lateSnack")).toContainText("먹음", { timeout: 10_000 });
+    await page.getByTestId(TEST_IDS.MODAL_LATE_SNACK_INPUT).fill("치킨 두 조각");
+    await saveModal(page);
+    await expect(inputPage.chip("lateSnack")).toContainText("치킨", { timeout: 10_000 });
   });
 
-  test("야식 N 선택 → 즉시 저장", async ({ page }) => {
+  test("야식 '안 먹음' → 즉시 저장", async ({ page }) => {
     await inputPage.chip("lateSnack").click();
-
-    await page.getByTestId("modal-late-snack-n").click();
-
+    await page.getByTestId(TEST_IDS.MODAL_LATE_SNACK_SKIP).click();
     await expect(inputPage.chip("lateSnack")).toContainText("안 먹음", { timeout: 10_000 });
-  });
-
-  test("체력 '보통' 선택 → 즉시 저장", async ({ page }) => {
-    await inputPage.chip("energy").click();
-
-    await inputPage.modalEnergyButton("보통").click();
-
-    await expect(inputPage.chip("energy")).toContainText("보통", { timeout: 10_000 });
   });
 
   test("아침 식사 텍스트 입력 → 저장", async ({ page }) => {

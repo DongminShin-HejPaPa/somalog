@@ -25,6 +25,7 @@ test.describe("Graph", () => {
       (document.querySelector('[data-testid="modal-save"]') as HTMLElement)?.click();
     });
     await expect(inputPage.chip("weight")).toContainText("82", { timeout: 10_000 });
+    await inputPage.waitForSaved();
 
     await page.goto("/graph");
     await expect(page.getByTestId("graph-weight-chart")).toBeVisible({ timeout: 10_000 });
@@ -67,6 +68,7 @@ test.describe("Graph", () => {
       (document.querySelector('[data-testid="modal-save"]') as HTMLElement)?.click();
     });
     await expect(inputPage.chip("weight")).toContainText("83", { timeout: 10_000 });
+    await inputPage.waitForSaved();
 
     // 그래프 탭 이동 → 차트 표시 확인
     await page.goto("/graph");

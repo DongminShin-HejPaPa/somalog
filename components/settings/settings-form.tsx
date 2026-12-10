@@ -1293,7 +1293,7 @@ export function SettingsForm({ isAdmin = false }: { isAdmin?: boolean }) {
           <>
             <Link
               href="/onboarding"
-              className="block w-full py-3 rounded-xl text-center text-sm font-medium text-coral border border-coral/30 hover:bg-coral-light transition-colors min-h-[48px] leading-[48px]"
+              className="flex items-center justify-center w-full py-3 rounded-xl text-sm font-medium text-coral border border-coral/30 hover:bg-coral-light transition-colors min-h-[48px]"
             >
               시작 도우미 다시 불러오기
             </Link>

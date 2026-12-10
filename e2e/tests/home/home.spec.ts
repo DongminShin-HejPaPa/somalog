@@ -64,6 +64,7 @@ test.describe("Home", () => {
       (document.querySelector('[data-testid="modal-save"]') as HTMLElement)?.click();
     });
     await expect(inputPage.chip("weight")).toContainText("81.5", { timeout: 10_000 });
+    await inputPage.waitForSaved();
 
     await home.goto();
     await expect(home.weightDisplay).toContainText("81.5");

@@ -16,8 +16,12 @@ export class OnboardingPage {
     this.completeButton = page.getByTestId(TEST_IDS.ONBOARDING_COMPLETE);
   }
 
-  async goto() {
+  /** 온보딩 첫 화면은 "데모로 먼저 둘러볼래?" 질문 — 기본은 '직접 설정'을 골라 단계로 들어간다 */
+  async goto(options: { skipDemoIntro?: boolean } = {}) {
     await this.page.goto("/onboarding");
+    if (options.skipDemoIntro !== false) {
+      await this.page.getByRole("button", { name: "아니오, 직접 설정할게요" }).click();
+    }
   }
 
   /** 모든 스텝을 기본값으로 빠르게 완료 (코치 이름 단계 제거 후 7단계) */

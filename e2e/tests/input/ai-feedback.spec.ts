@@ -29,6 +29,7 @@ test.describe("Input: AI 코칭 피드백", () => {
 
     // 칩 업데이트 확인 (AI 10초 abort + 서버 액션 완료 대기 — 최대 20초)
     await expect(inputPage.chip("weight")).toContainText("80", { timeout: 20_000 });
+    await inputPage.waitForSaved();
 
     // 피드백 영역에 텍스트 존재 확인 (AI or fallback)
     const feedbackArea = page.getByTestId("feedback-area");
@@ -53,6 +54,7 @@ test.describe("Input: AI 코칭 피드백", () => {
     });
     // AI abort(10초) + 서버 응답 대기
     await expect(inputPage.chip("weight")).toContainText("80", { timeout: 20_000 });
+    await inputPage.waitForSaved();
 
     await inputPage.closeButton.click();
     // 마감 완료 대기 (AI oneLiner 생성 시간 포함 — 최대 40초)

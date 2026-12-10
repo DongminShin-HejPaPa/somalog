@@ -20,6 +20,7 @@ test.describe("Cross-tab 일관성 (J10)", () => {
     // 모달 저장 버튼 클릭 (Playwright 공식 방식)
     await inputPage.modalSave.click();
     await expect(inputPage.chip("weight")).toContainText("91.3", { timeout: 10_000 });
+    await inputPage.waitForSaved();
 
     // 홈 탭: 체중 91.3 반영 확인
     await home.goto();
@@ -48,6 +49,7 @@ test.describe("Cross-tab 일관성 (J10)", () => {
     await inputPage.modalWeightInput.fill("90.5");
     await inputPage.modalSave.click();
     await expect(inputPage.chip("weight")).toContainText("90.5", { timeout: 10_000 });
+    await inputPage.waitForSaved();
 
     await inputPage.closeButton.click();
     await expect(page.getByTestId(TEST_IDS.REOPEN_BUTTON)).toBeVisible({ timeout: 20_000 });
@@ -69,6 +71,7 @@ test.describe("Cross-tab 일관성 (J10)", () => {
     await inputPage.modalWeightInput.fill("89.5");
     await inputPage.modalSave.click();
     await expect(inputPage.chip("weight")).toContainText("89.5", { timeout: 10_000 });
+    await inputPage.waitForSaved();
 
     // 다른 탭을 거쳐도 오늘 데이터 유지
     await page.goto("/home");
@@ -76,6 +79,7 @@ test.describe("Cross-tab 일관성 (J10)", () => {
     await page.goto("/graph");
     await inputPage.goto();
     await expect(inputPage.chip("weight")).toContainText("89.5");
+    await inputPage.waitForSaved();
   });
 
   // J10-03: 설정값 유지 확인 (재방문 후)

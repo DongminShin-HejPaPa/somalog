@@ -34,6 +34,7 @@ test.describe("Input: 칩 → 모달 → 저장", () => {
 
     // 칩에 값 표시
     await expect(inputPage.chip("weight")).toContainText("82.3");
+    await inputPage.waitForSaved();
   });
 
   test("수분 프리셋 선택 → 저장", async ({ page }) => {
@@ -45,6 +46,8 @@ test.describe("Input: 칩 → 모달 → 저장", () => {
     await saveModal(page);
 
     await expect(inputPage.chip("water")).toContainText("2.5");
+
+    await inputPage.waitForSaved();
   });
 
   // 운동·야식은 텍스트 입력 + '안 했음/안 먹음' 버튼 (예전 Y/N 선택과 체력 항목은 없어짐)

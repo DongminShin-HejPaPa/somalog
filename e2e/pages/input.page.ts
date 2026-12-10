@@ -57,4 +57,12 @@ export class InputPage {
   modalEnergyButton(value: "여유" | "보통" | "피곤") {
     return this.page.getByTestId(TEST_IDS.MODAL_ENERGY(value));
   }
+
+  /**
+   * 칩 값은 저장 응답 전에 먼저 바뀐다(낙관적 표시). 바로 다른 화면으로 문서 이동하면 서버 저장이
+   * 끝나기 전에 페이지를 떠날 수 있어, 저장 요청이 모두 끝날 때까지 기다린다.
+   */
+  async waitForSaved() {
+    await this.page.waitForLoadState("networkidle");
+  }
 }

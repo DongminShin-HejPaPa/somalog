@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright 가 공식 지원하는 OS 로 고정 (ubuntu-latest 가 바뀌면 --with-deps 의 시스템 패키지 설치가 깨진다)
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       CI: "true"
@@ -62,7 +63,9 @@ jobs:
 
       - name: Playwright 브라우저
         id: browser
-        run: pnpm exec playwright install --with-deps chromium
+        run: |
+          set -o pipefail
+          pnpm exec playwright install --with-deps chromium 2>&1 | tee browser-output.log
 
       - name: 프로덕션 빌드
         id: build
@@ -78,7 +81,7 @@ jobs:
 
       - name: 실패 리포트 보관
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: playwright-report
           path: |
@@ -105,6 +108,12 @@ jobs:
               echo "### E2E 출력 (마지막 80줄)"
               echo '```'
               tail -n 80 e2e-output.log
+              echo '```'
+            fi
+            if [ -f browser-output.log ] && [ "${{ steps.browser.outcome }}" = "failure" ]; then
+              echo "### 브라우저 설치 출력 (마지막 40줄)"
+              echo '```'
+              tail -n 40 browser-output.log
               echo '```'
             fi
             if [ -f build-output.log ]; then

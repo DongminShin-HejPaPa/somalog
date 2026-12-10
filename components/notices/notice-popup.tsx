@@ -60,6 +60,7 @@ export function NoticePopup() {
           </div>
           <button
             onClick={handleClose}
+            data-testid="notice-popup-close"
             className="p-1 rounded-lg hover:bg-secondary active:bg-secondary/80 transition-colors"
             aria-label="닫기"
           >

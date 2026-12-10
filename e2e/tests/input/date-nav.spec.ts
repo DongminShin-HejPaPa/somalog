@@ -1,13 +1,14 @@
 import { test, expect } from "../../fixtures";
 import { InputPage } from "../../pages/input.page";
 import { getUserIdByEmail, clearUserData, seedSettings, seedDailyLogs } from "../../helpers/supabase-admin";
+import { kstDate } from "../../helpers/dates";
 
 test.use({ storageState: "e2e/.auth/user.json" });
 
 test.describe("Input: 날짜 네비게이션", () => {
   let inputPage: InputPage;
-  const today = new Date().toISOString().split("T")[0];
-  const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+  const today = kstDate();
+  const yesterday = kstDate(-1);
 
   test.beforeEach(async ({ page }) => {
     // 오늘 + 어제 로그 모두 시드 (이전 날짜 이동이 작동하도록)

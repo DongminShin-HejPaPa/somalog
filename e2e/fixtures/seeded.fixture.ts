@@ -7,6 +7,7 @@ import {
   seedSettings,
   seedDailyLogs,
 } from "../helpers/supabase-admin";
+import { kstDate } from "../helpers/dates";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 dotenv.config({ path: path.resolve(process.cwd(), ".env.test.local"), override: true });
@@ -20,7 +21,7 @@ export const test = base.extend<SeededFixtures>({
   withSeededData: [
     async ({}, use) => {
       const email = process.env.TEST_USER_EMAIL!;
-      const today = new Date().toISOString().split("T")[0];
+      const today = kstDate();
 
       // 1. 데이터 준비
       const userId = await getUserIdByEmail(email);

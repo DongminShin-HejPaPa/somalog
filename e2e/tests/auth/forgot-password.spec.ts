@@ -59,7 +59,7 @@ test.describe("Forgot Password", () => {
     await page.getByPlaceholder("비밀번호를 다시 입력하세요").fill("NewPass1234!");
     await page.getByRole("button", { name: "비밀번호 변경" }).click();
 
-    // 세션 없이 접근 시 실패 메시지
-    await expect(page.getByText("비밀번호 변경에 실패했습니다")).toBeVisible({ timeout: 10_000 });
+    // 세션 없이 접근 시 — 재설정 링크로 들어오지 않았거나 만료된 경우의 안내
+    await expect(page.getByText(/재설정 링크가 만료됐어요|비밀번호를 바꾸지 못했어요/)).toBeVisible({ timeout: 10_000 });
   });
 });

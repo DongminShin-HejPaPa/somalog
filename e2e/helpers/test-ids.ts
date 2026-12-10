@@ -109,4 +109,8 @@ export const TEST_IDS = {
   AGENT_API_NAME: "agent-api-name",
   AGENT_API_CREATE: "agent-api-create",
   AGENT_API_PLAN_DIALOG: "agent-api-plan-dialog",
+
+  // ── 진입 팝업 (e2e/fixtures/popup.fixture.ts 가 자동으로 닫는다) ──
+  BRAG_CLOSE: "brag-close",
+  NOTICE_POPUP_CLOSE: "notice-popup-close",
 } as const;

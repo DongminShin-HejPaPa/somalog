@@ -9,7 +9,7 @@ export const SITE_NAME = "Soma Log";
 export const POLICY_VERSION = "2026-12-10";
 
 /** 개인정보·서비스 문의처 — 실제로 메일을 받는 주소여야 한다 (개인정보 보호법 제30조) */
-export const CONTACT_EMAIL = "privacy@somalog.app";
+export const CONTACT_EMAIL = "somalog.help@gmail.com";
 
 /**
  * 인증·재설정 메일 링크가 돌아올 주소 (서버 전용).
